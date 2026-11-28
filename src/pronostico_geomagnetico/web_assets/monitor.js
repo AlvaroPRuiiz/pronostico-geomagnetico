@@ -57,9 +57,9 @@ function nodo(etiqueta, valor) {
 }
 
 const SERIES = [
-  { campo: "kp_persistencia", etiqueta: "Persistencia", color: "#a4b9fa", trazo: [5, 5] },
-  { campo: "kp_observado", etiqueta: "Observado", color: "#ffd38a", trazo: [] },
-  { campo: "kp_previsto", etiqueta: "Previsto", color: "#76e4d1", trazo: [] }
+  { campo: "kp_persistencia", etiqueta: "Persistencia", color: "#9fabcc", trazo: [5, 5] },
+  { campo: "kp_observado", etiqueta: "Observado", color: "#e3b76f", trazo: [] },
+  { campo: "kp_previsto", etiqueta: "Previsto", color: "#8fd3b4", trazo: [] }
 ];
 
 function grafica(id, filas, campos = SERIES) {
@@ -101,11 +101,11 @@ function grafica(id, filas, campos = SERIES) {
     const xt = ms => desplazamiento(hasta === desde ? .5 : (ms - desde) / (hasta - desde));
     const xo = kp => desplazamiento(kp / 9);
     posiciones = datos.map((r, i) => dispersion ? [xo(r.kp_observado), y(r.kp_previsto)] : [xt(tiempos[i]), 0]);
-    ctx.font = "11px system-ui";
-    ctx.fillStyle = "#b2bfd0";
+    ctx.font = "12px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#a9a89d";
     ctx.textAlign = "right";
     for (const kp of [0, 3, 5, 7, 9]) {
-      ctx.strokeStyle = kp === 5 ? "#795e3d" : "#344258";
+      ctx.strokeStyle = kp === 5 ? "#6e4a41" : "#262a27";
       ctx.setLineDash(kp === 5 ? [3, 3] : []);
       ctx.beginPath(); ctx.moveTo(l, y(kp)); ctx.lineTo(d, y(kp)); ctx.stroke();
       ctx.fillText(String(kp), l - 6, y(kp) + 3);
@@ -117,18 +117,19 @@ function grafica(id, filas, campos = SERIES) {
       ctx.fillText("Kp observado", (l + d) / 2, b + 28);
       ctx.textAlign = "left";
       ctx.fillText("Kp previsto", l + 8, t + 11);
-      ctx.strokeStyle = "#a4b9fa";
+      ctx.strokeStyle = "#9fabcc";
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(xo(0), y(0)); ctx.lineTo(xo(9), y(9)); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#76e4d1aa";
+      ctx.fillStyle = "#8fd3b4aa";
       for (const [x, v] of posiciones) {
-        ctx.beginPath(); ctx.arc(x, v, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, v, 3.4, 0, Math.PI * 2); ctx.fill();
       }
     } else {
-      const etiquetas = hasta === desde ? [desde] : [desde, (desde + hasta) / 2, hasta];
+      const estrecho = w < 560;
+      const etiquetas = hasta === desde ? [desde] : estrecho ? [desde, hasta] : [desde, (desde + hasta) / 2, hasta];
       etiquetas.forEach((ms, i) => {
-        ctx.textAlign = etiquetas.length === 1 || i === 1 ? "center" : i === 0 ? "left" : "right";
+        ctx.textAlign = etiquetas.length === 1 ? "center" : i === 0 ? "left" : etiquetas.length === 3 && i === 1 ? "center" : "right";
         ctx.fillText(fecha.format(new Date(ms)), xt(ms), b + 18);
       });
       for (const c of campos) {
@@ -144,7 +145,7 @@ function grafica(id, filas, campos = SERIES) {
             ctx.beginPath(); ctx.moveTo(anterior[0], anterior[1]); ctx.lineTo(x, v); ctx.stroke();
           }
           if (datos.length < 60 || !anterior) {
-            ctx.beginPath(); ctx.arc(x, v, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(x, v, 2.9, 0, Math.PI * 2); ctx.fill();
           }
           anterior = [x, v, tiempos[i]];
         });
@@ -152,7 +153,7 @@ function grafica(id, filas, campos = SERIES) {
       }
     }
     if (seleccion >= 0) {
-      ctx.strokeStyle = "#f3f7fc";
+      ctx.strokeStyle = "#f2f0e9";
       ctx.lineWidth = 1;
       const [x, v] = posiciones[seleccion];
       ctx.beginPath();
@@ -284,7 +285,13 @@ function pintarMetricas(id, c, operativo = false) {
   for (const [nombre, met] of [["Boosting", c.modelo], ["Persistencia", c.persistencia]]) {
     filaTabla(cuerpo, [nombre, ...metricas.map(([, k]) => numero(met[k], 3)), met.matriz.flat().join(" / ")]);
   }
-  const caja = nodo("div"); caja.className = "table-wrap"; caja.append(tabla);
+  const caja = nodo("div"); caja.className = "table-wrap";
+  caja.tabIndex = 0; caja.setAttribute("role", "region");
+  caja.setAttribute("aria-label", "Tabla con desplazamiento horizontal");
+  caja.append(tabla);
+  const pista = nodo("p", "Desliza o usa las flechas para ver todas las columnas");
+  pista.className = "scroll-hint"; pista.setAttribute("aria-hidden", "true");
+  caja.append(pista);
   contenedor.append(caja, nodo("p", "VN: verdaderos negativos · FP: falsos positivos · FN: falsos negativos · VP: verdaderos positivos."));
   if (c.modelo.tormentas && c.modelo.matriz[1][1] === 0) {
     contenedor.append(nodo("p", "Con el umbral de Kp previsto ≥ 5, el Boosting no detectó ninguna tormenta de esta muestra."));
@@ -426,3 +433,16 @@ api("/api/evaluacion").then(r => {
   if (r.periodos.gfz2026) el("periodo-eval").value = "gfz2026";
   cambiarPeriodo();
 }).catch(error => texto("estado-evaluacion", error.message));
+
+/* Reloj UTC del masthead: toda la aplicación trabaja en UTC. */
+(function relojUtc() {
+  const nodoReloj = document.getElementById("reloj-utc");
+  if (!nodoReloj) return;
+  const poner = () => {
+    const ahora = new Date();
+    nodoReloj.dateTime = ahora.toISOString();
+    nodoReloj.textContent = ahora.toISOString().slice(11, 19) + " UTC";
+  };
+  poner();
+  setInterval(poner, 1000);
+})();
