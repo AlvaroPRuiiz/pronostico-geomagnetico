@@ -115,7 +115,7 @@
       </div>
       <form id="form-evaluacion" class="controls">
         <div class="filters"><label for="periodo-eval">Evaluación</label><select id="periodo-eval" required></select></div>
-        <div class="filters"><label for="fecha-eval">Desde (UTC · AAAA-MM-DD)</label><input id="fecha-eval" type="date" required></div>
+        <div class="filters"><label for="fecha-eval">Desde (UTC; el control usa el formato de tu navegador)</label><input id="fecha-eval" type="date" required><span class="fecha-iso" id="fecha-eval-iso"></span></div>
         <div class="filters"><label for="dias-eval">Ventana</label><select id="dias-eval"><option value="3">3 días</option><option value="7" selected>7 días</option><option value="14">14 días</option><option value="31">31 días</option></select></div>
         <button class="secondary" type="submit">Ver periodo</button>
       </form>
@@ -133,7 +133,7 @@
         <p>Reejecuta el modelo original con el viento solar del archivo OMNI2. La fecha se refiere al bloque histórico, sin una emisión en tiempo real.</p>
       </div>
       <form id="historico-form" class="controls">
-        <div class="filters"><label for="dia-omni">Día UTC (AAAA-MM-DD)</label><input type="date" id="dia-omni" value="2025-01-02" min="1963-01-01" required></div>
+        <div class="filters"><label for="dia-omni">Día UTC (el control usa el formato de tu navegador)</label><input type="date" id="dia-omni" value="2025-01-02" min="1963-01-01" required><span class="fecha-iso" id="dia-omni-iso"></span></div>
         <button class="secondary" type="submit">Reproducir día</button>
       </form>
       <p id="estado-historico" class="notice" role="status"></p>
