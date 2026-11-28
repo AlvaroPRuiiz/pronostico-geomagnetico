@@ -144,6 +144,7 @@ select option { background: var(--bg) }
 
 /* ——— Tablas ——— */
 .table-wrap { overflow-x: auto; margin-top: 1rem }
+.fecha-iso { display: block; margin-top: .25rem; font-family: var(--mono); font-size: .72rem; color: var(--soft) }
 .scroll-hint { display: none; margin-top: .35rem; font-size: .68rem; color: var(--soft); letter-spacing: .06em }
 @media (max-width: 900px) { .scroll-hint { display: block } }
 table { width: 100%; border-collapse: collapse; font-size: .86rem }
