@@ -367,6 +367,7 @@ function cambiarPeriodo() {
   control.min = p.inicio;
   control.max = new Date(Date.parse(p.fin_exclusivo) - 86400000).toISOString().slice(0, 10);
   control.value = p.dia_demo;
+  fechasIso();
   periodoInforme().catch(error => texto("estado-evaluacion", error.message));
 }
 el("periodo-eval").onchange = cambiarPeriodo;
@@ -446,3 +447,17 @@ api("/api/evaluacion").then(r => {
   poner();
   setInterval(poner, 1000);
 })();
+
+/* Los input type=date usan el formato regional del navegador; el texto
+   plano junto a cada control muestra la fecha ISO seleccionada real. */
+function fechasIso() {
+  for (const id of ["fecha-eval", "dia-omni"]) {
+    const c = document.getElementById(id), s = document.getElementById(id + "-iso");
+    if (c && s) s.textContent = c.value ? "Fecha seleccionada: " + c.value : "";
+  }
+}
+for (const id of ["fecha-eval", "dia-omni"]) {
+  const c = document.getElementById(id);
+  if (c) { c.addEventListener("input", fechasIso); c.addEventListener("change", fechasIso); }
+}
+fechasIso();
