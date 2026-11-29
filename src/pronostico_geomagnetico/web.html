@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10191e">
+  <meta name="theme-color" content="#b9c7c1">
   <meta name="description" content="Estimación y seguimiento del índice geomagnético Kp por bloques UTC.">
   <title>Monitor Kp · Vigilancia geomagnética</title>
   <link rel="icon" href="data:,">
@@ -13,7 +13,16 @@
 <body>
   <header class="mast">
     <div class="wrap mast-inner">
-      <a class="brand" href="#directo"><span class="brand-mark">Kp</span><span class="brand-slash" aria-hidden="true">/</span><span class="brand-word">Monitor</span></a>
+      <a class="brand" href="#directo">
+        <svg class="brand-mark" viewBox="0 0 100 48" aria-hidden="true" fill="none" focusable="false">
+          <g stroke="currentColor" stroke-width=".95">
+            <path d="M50 24C28-9 4 0 4 24S28 57 50 24C72-9 96 0 96 24S72 57 50 24Z"/>
+            <path d="M50 24C31 2 15 9 15 24S31 46 50 24C69 2 85 9 85 24S69 46 50 24Z"/>
+            <path d="M50 24C35 11 25 14 25 24S35 37 50 24C65 11 75 14 75 24S65 37 50 24Z"/>
+            <path d="M50 24C51 9 54 6 63 1M50 24C49 39 46 42 37 47M50 24C44 9 40 6 30 1M50 24C56 39 60 42 70 47"/>
+          </g><circle cx="50" cy="24" r="4" fill="currentColor"/>
+        </svg><span class="brand-word">MONITOR Kp</span>
+      </a>
       <nav aria-label="Secciones">
         <a href="#directo">Directo</a><a href="#evaluacion">Evaluación</a><a href="#historico">Histórico</a>
       </nav>
@@ -44,6 +53,7 @@
               <span class="prediction-caption">Kp previsto <small>Escala de 0 a 9</small></span>
             </div>
             <!-- Esquema ilustrativo, no representa una medición ni un pronóstico. -->
+            <figure class="magnetosphere-figure">
             <svg class="magnetosphere" viewBox="0 0 380 230" fill="none" aria-hidden="true" focusable="false">
               <g class="field-lines" stroke="currentColor" stroke-width=".9" vector-effect="non-scaling-stroke">
                 <path d="M132 7C-14 38-14 186 132 222" stroke-dasharray="7 6"/>
@@ -62,15 +72,30 @@
                 <path d="M125 105C184 71 245 78 257 102S223 153 173 143C151 138 135 132 125 125"/>
                 <path d="M125 109C162 88 195 94 195 115S162 142 125 121"/>
                 <path d="M125 111C145 102 156 104 156 115S145 128 125 119"/>
+                <path d="M111 99C64 32 24 18 0 7M111 131C64 198 24 212 0 223"/>
+                <path d="M113 98C87 35 70 16 58 0M113 132C87 195 70 214 58 230"/>
+                <path d="M125 102C183 32 284 18 380 8M125 128C183 198 284 212 380 222"/>
+                <path d="M124 104C184 50 279 36 380 33M124 126C184 180 279 194 380 197"/>
+                <path d="M124 106C186 59 279 47 380 47M124 124C186 171 279 183 380 183"/>
+                <path d="M124 108C187 75 280 80 380 91M124 122C187 155 280 150 380 139"/>
               </g>
               <g class="earth" transform="translate(116 115)">
-                <circle r="20" fill="#162a34" stroke="currentColor" stroke-width="1.2"/>
+                <circle r="20" fill="#344f52" stroke="currentColor" stroke-width="1.2"/>
                 <path d="M-12 -16-6 -17-1 -11-4 -6 0 -4 3 1-1 5-5 4-7 -1-12 -5-15 -9Z M1 1 7 0 12 5 8 10 5 17 1 14-1 8Z M5 -17 12 -14 17 -8 16 -2 12 -1 7 -6 2 -7Z" fill="currentColor" opacity=".78"/>
               </g>
             </svg>
+            <figcaption>Esquema ilustrativo</figcaption>
+            </figure>
           </div>
-          <div class="scale" aria-hidden="true"><div id="marcador" class="scale-marker" hidden><span id="marcador-valor"></span></div></div>
-          <div class="scale-labels" aria-hidden="true"><span>0 · calma</span><span>5 · tormenta</span><span>9</span></div>
+          <div class="scale" aria-hidden="true">
+            <div class="scale-threshold"></div>
+            <div id="marcador" class="scale-marker" hidden><span id="marcador-valor"></span></div>
+          </div>
+          <div class="scale-labels" aria-hidden="true">
+            <span style="--tick:0">0</span><span style="--tick:1">1</span><span style="--tick:2">2</span>
+            <span style="--tick:3">3</span><span style="--tick:4">4</span><span style="--tick:5" class="threshold-label">5<small>Tormenta</small></span>
+            <span style="--tick:6">6</span><span style="--tick:7">7</span><span style="--tick:8">8</span><span style="--tick:9">9</span>
+          </div>
           <div class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
             <div class="window-label">Bloques de entrada</div>
             <div class="window-label">Bloque abierto</div>
@@ -80,12 +105,6 @@
             <div class="window-target">B a B+3 h</div>
           </div>
           <p class="diagram-note">B es el inicio del próximo bloque UTC completo.</p>
-          <dl class="times">
-            <div><dt>Intervalo objetivo</dt><dd id="intervalo">—</dd></div>
-            <div><dt>Anticipación al inicio</dt><dd id="anticipo">—</dd></div>
-            <div><dt>Emisión</dt><dd id="emision">—</dd></div>
-          </dl>
-          <p id="mensaje-pronostico" class="notice" role="status">Consulta los últimos bloques cerrados de GFZ para calcular una estimación.</p>
         </article>
 
         <div class="side-stack">
@@ -108,6 +127,14 @@
             <button id="ultimo" class="secondary" type="button">Consultar GFZ</button>
           </article>
         </div>
+      </div>
+      <div class="forecast-meta" aria-label="Detalles del pronóstico">
+          <dl class="times">
+            <div><dt>Intervalo objetivo</dt><dd id="intervalo">—</dd></div>
+            <div><dt>Anticipación al inicio</dt><dd id="anticipo">—</dd></div>
+            <div><dt>Emisión</dt><dd id="emision">—</dd></div>
+          </dl>
+          <p id="mensaje-pronostico" class="notice" role="status">Consulta los últimos bloques cerrados de GFZ para calcular una estimación.</p>
       </div>
     </section>
 
