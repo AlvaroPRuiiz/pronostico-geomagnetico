@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2836" height="1044" viewBox="0 0 2836 1044" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2b2f36" stroke-width="2"/></pattern>
+<marker id="a-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a9b4c4"/></marker>
+<marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7f9cc8"/></marker>
+<marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#62a381"/></marker>
+<marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b08fd6"/></marker>
+</defs>
+<rect width="2836" height="1044" fill="#0c0e11"/><rect width="2836" height="1044" fill="url(#g)"/>
+<path d="M329.2,350.0 L385.2,350.0 L385.2,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1"/>
+<path d="M329.2,564 L385.2,564 L385.2,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1"/>
+<path d="M385.2,457.2 L448,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1" marker-end="url(#a-grey)"/>
+<path d="M740.8,457.2 L840,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1" marker-end="url(#a-grey)"/>
+<path d="M1057.2,457.2 L1139.2,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1" marker-end="url(#a-grey)"/>
+<path d="M1208,457.2 L1353.6,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1" marker-end="url(#a-grey)"/>
+<path d="M1388,491.6 L1388,498.0 L1524.8,498.0 L1524.8,646.8 L1390.0,646.8 L1390.0,671.2" fill="none" stroke="#7f9cc8" stroke-width="3.1" marker-end="url(#a-blue)"/>
+<path d="M1532,736 L2037.6,736 L2037.6,550.8" fill="none" stroke="#7f9cc8" stroke-width="3.1" marker-end="url(#a-blue)"/>
+<path d="M1854.8,457.2 L1934.8,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1" marker-end="url(#a-grey)"/>
+<path d="M948,173.6 L1881.2,173.6" fill="none" stroke="#a9b4c4" stroke-width="3.1" stroke-dasharray="20 12"/>
+<path d="M948,173.6 L948,354.4" fill="none" stroke="#a9b4c4" stroke-width="3.1" stroke-dasharray="20 12" marker-end="url(#a-grey)"/>
+<path d="M1011.6,354.4 L1011.6,265.2 L1721.2,265.2 L1721.2,349.2" fill="none" stroke="#62a381" stroke-width="3.1" marker-end="url(#a-green)"/>
+<path d="M2140.4,457.2 L2188.4,457.2 L2188.4,428.4 L2243.6,428.4" fill="none" stroke="#62a381" stroke-width="3.1" marker-end="url(#a-green)"/>
+<path d="M2037.6,363.6 L2037.6,234.4" fill="none" stroke="#a9b4c4" stroke-width="3.1" stroke-dasharray="20 12" marker-end="url(#a-grey)"/>
+<path d="M2442.4,457.2 L2533.6,457.2" fill="none" stroke="#a9b4c4" stroke-width="3.1" stroke-dasharray="20 12" marker-end="url(#a-grey)"/>
+<path d="M2114.4,520 L2210.4,520 L2210.4,794.4 L2156.4,794.4 L2156.4,830.8" fill="none" stroke="#b08fd6" stroke-width="3.1" marker-end="url(#a-purple)"/>
+<path d="M2339.6,891.6 L2394.4,891.6 L2394.4,603.6" fill="none" stroke="#b08fd6" stroke-width="3.1" marker-end="url(#a-purple)"/>
+<rect x="82.4" y="286.0" width="246.8" height="128.0" fill="#161c2e" stroke="#8ea6cc" stroke-width="6.2"/>
+<text x="205.8" y="318.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">NASA OMNI</text>
+<text x="205.8" y="350.0" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Viento solar</text>
+<text x="205.8" y="381.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Datos horarios</text>
+<rect x="82.4" y="500" width="246.8" height="128" fill="#161c2e" stroke="#8ea6cc" stroke-width="6.2"/>
+<text x="205.8" y="532.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">NASA OMNI</text>
+<text x="205.8" y="564.0" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Índice Kp</text>
+<text x="205.8" y="595.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Valores históricos</text>
+<ellipse cx="594.4" cy="457.2" rx="146.4" ry="80.0" fill="#17171b" stroke="#c3cad6" stroke-width="6.2"/>
+<text x="594.4" y="409.6" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Cargar y</text>
+<text x="594.4" y="441.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">limpiar</text>
+<text x="594.4" y="473.1" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Validar datos</text>
+<text x="594.4" y="504.8" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Códigos → NaN</text>
+<path d="M840,383.18399999999997 V531.216 A108.6,28.784000000000002 0 0 0 1057.2,531.216 V383.18399999999997 A108.6,28.784000000000002 0 0 0 840,383.18399999999997 Z" fill="#161c2e" stroke="#8ea6cc" stroke-width="6.2"/>
+<path d="M840,383.18399999999997 A108.6,28.784000000000002 0 0 0 1057.2,383.18399999999997" fill="none" stroke="#8ea6cc" stroke-width="6.2"/>
+<text x="948.6" y="457.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Histórico</text>
+<text x="948.6" y="489.0" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">OMNI limpio</text>
+<ellipse cx="1173.6000000000001" cy="457.2" rx="34.4" ry="34.4" fill="#161c2e" stroke="#6f8fc0" stroke-width="6.2"/>
+<text x="1173.6000000000001" y="457.2" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">1</text>
+<ellipse cx="1388.0" cy="457.2" rx="34.4" ry="34.4" fill="#161c2e" stroke="#6f8fc0" stroke-width="6.2"/>
+<text x="1388.0" y="457.2" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">2</text>
+<rect x="1248" y="671.2" width="284" height="130.8" fill="#161c2e" stroke="#6f8fc0" stroke-width="6.2"/>
+<text x="1390.0" y="720.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Modelo guardado</text>
+<text x="1390.0" y="752.5" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">.joblib</text>
+<ellipse cx="1721.6000000000001" cy="457.2" rx="133.2" ry="108.0" fill="#0f1f1a" stroke="#62a381" stroke-width="6.2"/>
+<text x="1721.6000000000001" y="409.6" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Preparar</text>
+<text x="1721.6000000000001" y="441.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">datos al corte</text>
+<text x="1721.6000000000001" y="473.1" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Solo información</text>
+<text x="1721.6000000000001" y="504.8" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">disponible</text>
+<ellipse cx="2037.6" cy="457.20000000000005" rx="102.8" ry="93.6" fill="#0f1f1a" stroke="#62a381" stroke-width="6.2"/>
+<text x="2037.6" y="425.5" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Predecir Kp</text>
+<text x="2037.6" y="457.2" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Siguiente</text>
+<text x="2037.6" y="488.9" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">bloque UTC</text>
+<rect x="2243.6" y="329.2" width="198.8" height="274.4" fill="#0f1a16" stroke="#62a381" stroke-width="6.2"/>
+<text x="2343.0" y="418.8" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">CLI</text>
+<text x="2343.0" y="450.5" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Informe JSON</text>
+<text x="2343.0" y="482.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Kp + resumen</text>
+<text x="2343.0" y="514.0" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Logs</text>
+<rect x="2533.6" y="381.6" width="254.8" height="147.6" fill="#121214" stroke="#b8bec9" stroke-width="6.2" stroke-dasharray="20 12"/>
+<text x="2661.0" y="423.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Proyecto III</text>
+<text x="2661.0" y="455.4" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">API propia</text>
+<text x="2661.0" y="487.1" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">e interfaz</text>
+<rect x="1881.2" y="113.2" width="313.2" height="121.2" fill="#17181e" stroke="#8c9cb6" stroke-width="6.2"/>
+<text x="2037.8" y="157.9" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Kp observado</text>
+<text x="2037.8" y="189.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Al estar disponible</text>
+<rect x="1973.6" y="830.8" width="366.0" height="123.6" fill="#1f1530" stroke="#b08fd6" stroke-width="6.2"/>
+<text x="2156.6" y="860.9" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Hugging Face</text>
+<text x="2156.6" y="892.6" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Redacta el resumen</text>
+<text x="2156.6" y="924.3" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central">Modo real / mock</text>
+<text x="82.4" y="56.0" fill="#6f9fe0" font-size="26.0" text-anchor="start" dominant-baseline="central" font-weight="700">DSIA / PROYECTO II</text>
+<text x="82.4" y="206.0" fill="#a9b4c4" font-size="26.0" text-anchor="start" dominant-baseline="central">Objetivo: Kp del siguiente bloque de 3 h (UTC).</text>
+<text x="1173.6" y="326.9" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Crear variables</text>
+<text x="1173.6" y="358.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">y Kp objetivo</text>
+<text x="1388" y="326.9" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">Entrenar</text>
+<text x="1388" y="358.7" fill="#eef0f4" font-size="26.0" text-anchor="middle" dominant-baseline="central" font-weight="700">con scikit-learn</text>
+<text x="1128" y="582.1" fill="#c9ced8" font-size="26.0" text-anchor="middle" dominant-baseline="central">Bz, densidad y velocidad</text>
+<text x="1128" y="613.9" fill="#c9ced8" font-size="26.0" text-anchor="middle" dominant-baseline="central">Kp previo disponible</text>
+<text x="1390.0" y="534.1" fill="#c9ced8" font-size="26.0" text-anchor="middle" dominant-baseline="central">Evaluar por fechas</text>
+<text x="1390.0" y="565.9" fill="#c9ced8" font-size="26.0" text-anchor="middle" dominant-baseline="central">MAE vs. último Kp</text>
+<text x="1592" y="148.0" fill="#c9ced8" font-size="26.0" text-anchor="middle" dominant-baseline="central">Comparar con el Kp observado</text>
+<text x="1614.0" y="236.4" fill="#7fcfa0" font-size="26.0" text-anchor="middle" dominant-baseline="central">Datos hasta la hora de emisión</text>
+<text x="2171.6" y="989.6" fill="#c9ced8" font-size="22.1" text-anchor="middle" dominant-baseline="central">La IA redacta; el modelo local calcula el Kp.</text>
+</svg>
