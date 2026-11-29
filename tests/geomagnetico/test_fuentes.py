@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlparse
 import pandas as pd
 import pytest
 
-from src.pronostico_geomagnetico.fuentes import MAG, observar_kp, revisar_viento
+from src.pronostico_geomagnetico.fuentes import MAG, observar_kp, observar_rango, revisar_viento
 
 
 AHORA = pd.Timestamp("2026-11-23T23:58:18Z")
@@ -93,3 +93,45 @@ def test_gfz_sin_observacion_valida():
     resultado = observar_kp(inicio, lambda _: {"datetime": [], "Kp": [], "status": []}, lambda: AHORA)
     assert resultado["estado"] == "observacion_pendiente"
     assert "kp_observado" not in resultado
+
+
+def test_rango_observado_solo_pide_bloques_cerrados_y_marca_huecos():
+    desde = pd.Timestamp("2026-11-22T00:00Z")
+    peticiones = []
+
+    def descargar(url):
+        peticiones.append(parse_qs(urlparse(url).query))
+        return {"datetime": ["2026-11-22T00:00:00Z", "2026-11-22T06:00:00Z", "2026-11-22T09:00:00Z"],
+                "Kp": [2.0, 3.667, 11.0], "status": ["def", "pre", "def"]}
+
+    # AHORA es 2026-11-23 en los tests de esta sección: el día 22 está cerrado entero.
+    resultado = observar_rango(desde, 1, descargar, lambda: pd.Timestamp("2026-11-23T10:30Z"))
+    assert len(peticiones) == 1
+    assert peticiones[0]["start"] == ["2026-11-22T00:00:00Z"]
+    assert peticiones[0]["end"] == ["2026-11-22T21:00:00Z"]
+    assert resultado["estado"] == "disponible" and resultado["bloques"] == 8
+    valores = [f["kp_observado"] for f in resultado["serie"]]
+    assert valores[0] == 2.0 and valores[1] is None and valores[2] == 3.667
+    assert valores[3] is None  # Kp fuera de escala descartado
+
+
+def test_rango_observado_recorta_el_bloque_abierto_y_el_futuro():
+    ahora = pd.Timestamp("2026-11-23T10:30Z")
+    nunca = lambda url: pytest.fail("No debe consultar GFZ")
+    futuro = observar_rango(pd.Timestamp("2026-11-24T00:00Z"), 3, nunca, lambda: ahora)
+    assert futuro["estado"] == "sin_bloques_cerrados"
+
+    def descargar(url):
+        assert parse_qs(urlparse(url).query)["end"] == ["2026-11-23T06:00:00Z"]
+        return {"datetime": ["2026-11-23T06:00:00Z"], "Kp": [1.0], "status": ["pre"]}
+
+    hoy = observar_rango(pd.Timestamp("2026-11-23T00:00Z"), 1, descargar, lambda: ahora)
+    assert hoy["bloques"] == 3 and hoy["serie"][-1]["objetivo_inicio"] == "2026-11-23T06:00:00+00:00"
+
+
+def test_rango_observado_fuente_caida():
+    def caida(url):
+        raise OSError("sin red")
+
+    r = observar_rango(pd.Timestamp("2026-11-22T00:00Z"), 1, caida, lambda: pd.Timestamp("2026-11-23T10:30Z"))
+    assert r["estado"] == "fuente_no_disponible" and r["serie"] == []

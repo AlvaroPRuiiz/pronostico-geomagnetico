@@ -57,9 +57,9 @@ function nodo(etiqueta, valor) {
 }
 
 const SERIES = [
-  { campo: "kp_persistencia", etiqueta: "Persistencia", color: "#a4b5d0", trazo: [5, 5] },
-  { campo: "kp_observado", etiqueta: "Observado", color: "#e7b877", trazo: [] },
-  { campo: "kp_previsto", etiqueta: "Previsto", color: "#a5e9d2", trazo: [] }
+  { campo: "kp_persistencia", etiqueta: "Persistencia", color: "#3d5264", trazo: [5, 5] },
+  { campo: "kp_observado", etiqueta: "Observado", color: "#714312", trazo: [] },
+  { campo: "kp_previsto", etiqueta: "Previsto", color: "#26564c", trazo: [] }
 ];
 
 function grafica(id, filas, campos = SERIES) {
@@ -102,10 +102,10 @@ function grafica(id, filas, campos = SERIES) {
     const xo = kp => desplazamiento(kp / 9);
     posiciones = datos.map((r, i) => dispersion ? [xo(r.kp_observado), y(r.kp_previsto)] : [xt(tiempos[i]), 0]);
     ctx.font = "12px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = "#adc1c7";
+    ctx.fillStyle = "#344f52";
     ctx.textAlign = "right";
     for (const kp of [0, 3, 5, 7, 9]) {
-      ctx.strokeStyle = kp === 5 ? "#6f534b" : "#30434a";
+      ctx.strokeStyle = kp === 5 ? "#9c7655" : "#a2b4ac";
       ctx.setLineDash(kp === 5 ? [3, 3] : []);
       ctx.beginPath(); ctx.moveTo(l, y(kp)); ctx.lineTo(d, y(kp)); ctx.stroke();
       ctx.fillText(String(kp), l - 6, y(kp) + 3);
@@ -117,11 +117,11 @@ function grafica(id, filas, campos = SERIES) {
       ctx.fillText("Kp observado", (l + d) / 2, b + 28);
       ctx.textAlign = "left";
       ctx.fillText("Kp previsto", l + 8, t + 11);
-      ctx.strokeStyle = "#a4b5d0";
+      ctx.strokeStyle = "#3d5264";
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(xo(0), y(0)); ctx.lineTo(xo(9), y(9)); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#a5e9d2aa";
+      ctx.fillStyle = "#26564caa";
       for (const [x, v] of posiciones) {
         ctx.beginPath(); ctx.arc(x, v, 3.4, 0, Math.PI * 2); ctx.fill();
       }
@@ -153,7 +153,7 @@ function grafica(id, filas, campos = SERIES) {
       }
     }
     if (seleccion >= 0) {
-      ctx.strokeStyle = "#f3efe7";
+      ctx.strokeStyle = "#202e30";
       ctx.lineWidth = 1;
       const [x, v] = posiciones[seleccion];
       ctx.beginPath();
@@ -226,15 +226,20 @@ function mostrarDirecto(r) {
   texto("mensaje-pronostico", valido ? "Persistencia al emitir: Kp " + numero(r.kp_persistencia) + ". La observación llegará tras el cierre."
     : motivos[r.motivo] || "Pronóstico no disponible.");
   el("mensaje-pronostico").dataset.estado = valido ? "bueno" : "aviso";
-  el("marcador").hidden = !valido;
+  const marcador = el("marcador");
+  marcador.hidden = !valido;
+  const posicion = valido ? (100 * r.kp_previsto / 9) + "%" : "0%";
+  marcador.parentElement.style.setProperty("--kp-position", posicion);
   if (valido) {
-    el("marcador").style.left = (100 * r.kp_previsto / 9) + "%";
+    marcador.style.left = posicion;
     texto("marcador-valor", numero(r.kp_previsto));
     vencimiento = setTimeout(() => {
       badge("estado-pronostico", "Bloque iniciado", "aviso");
       texto("kp-operativo", "—");
       texto("anticipo", "—");
-      el("marcador").hidden = true;
+      marcador.hidden = true;
+      marcador.parentElement.style.setProperty("--kp-position", "0%");
+      el("mensaje-pronostico").dataset.estado = "aviso";
       texto("mensaje-pronostico", "El intervalo mostrado ya empezó. Actualiza para calcular el próximo.");
     }, Math.max(0, Date.parse(r.objetivo_inicio) - Date.now()));
   }
@@ -409,6 +414,40 @@ el("contrastar").onclick = () => accion(el("contrastar"), "contraste", async () 
   texto("contraste", estadoObservacion(r) + (r.kp_observado == null ? "" :
     " · error absoluto " + numero(Math.abs(p - r.kp_observado))));
 });
+
+el("form-observado").onsubmit = evento => {
+  evento.preventDefault();
+  accion(evento.currentTarget.querySelector("button"), "estado-observado", async () => {
+    el("resultado-observado").hidden = true;
+    const r = await api("/api/kp-observado?desde=" + el("fecha-obs").value + "&dias=" + el("dias-obs").value);
+    const avisos = {
+      sin_bloques_cerrados: "Ese periodo aún no tiene bloques cerrados.",
+      observacion_pendiente: "GFZ aún no ofrece valores válidos para ese periodo.",
+      fuente_no_disponible: "GFZ no está disponible. Vuelve a intentarlo."
+    };
+    if (r.estado !== "disponible") {
+      el("estado-observado").dataset.estado = "aviso";
+      texto("estado-observado", avisos[r.estado] || "Consulta no disponible.");
+      return;
+    }
+    el("estado-observado").dataset.estado = "bueno";
+    texto("estado-observado", r.fuente + " · " + r.con_valor + "/" + r.bloques + " bloques con Kp observado.");
+    const cuerpo = el("tabla-observado");
+    cuerpo.replaceChildren();
+    for (const b of [...r.serie].reverse()) {
+      filaTabla(cuerpo, [sello(b.objetivo_inicio), numero(b.kp_observado),
+        b.calidad === "def" ? "Definitivo" : b.calidad === "pre" ? "Provisional" : "Sin dato"]);
+    }
+    el("resultado-observado").hidden = false;
+    grafica("grafica-observado", r.serie, [SERIES[1]]);
+  });
+};
+(function fechaObservadoInicial() {
+  const control = el("fecha-obs");
+  const hoy = new Date();
+  control.max = hoy.toISOString().slice(0, 10);
+  control.value = new Date(hoy.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+})();
 el("viento").onclick = () => accion(el("viento"), "estado-viento", async () => {
   const r = await api("/api/viento");
   const detalle = r.motivo === "fuente_no_disponible" ? "No se pudo consultar NOAA." :
@@ -452,12 +491,12 @@ api("/api/evaluacion").then(r => {
 /* Los input type=date usan el formato regional del navegador; el texto
    plano junto a cada control muestra la fecha ISO seleccionada real. */
 function fechasIso() {
-  for (const id of ["fecha-eval", "dia-omni"]) {
+  for (const id of ["fecha-eval", "dia-omni", "fecha-obs"]) {
     const c = document.getElementById(id), s = document.getElementById(id + "-iso");
     if (c && s) s.textContent = c.value ? "Fecha seleccionada: " + c.value : "";
   }
 }
-for (const id of ["fecha-eval", "dia-omni"]) {
+for (const id of ["fecha-obs", "fecha-eval", "dia-omni"]) {
   const c = document.getElementById(id);
   if (c) { c.addEventListener("input", fechasIso); c.addEventListener("change", fechasIso); }
 }
