@@ -174,3 +174,28 @@ def observar_kp(inicio: pd.Timestamp, descargar=descargar_json, reloj=ahora_utc)
     except (OSError, ValueError, TypeError, KeyError) as error:
         LOG.warning("Fallo en GFZ: %s", error)
         return base | {"estado": "fuente_no_disponible", "url": url}
+
+
+def observar_rango(desde: pd.Timestamp, dias: int, descargar=descargar_json, reloj=ahora_utc) -> dict:
+    """Kp observado por GFZ en los bloques UTC cerrados de [desde, desde + dias)."""
+    fin = desde + pd.Timedelta(days=dias)
+    ultimo = min(fin, reloj().floor("3h")) - BLOQUE
+    base = {"fuente": FUENTE_GFZ, "desde": desde.isoformat(), "dias": dias}
+    if ultimo < desde:
+        return base | {"estado": "sin_bloques_cerrados", "serie": []}
+
+    url = url_gfz(desde, ultimo)
+    try:
+        registros = leer_kp_gfz(descargar(url))
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        LOG.warning("Fallo en GFZ: %s", error)
+        return base | {"estado": "fuente_no_disponible", "url": url, "serie": []}
+    serie = []
+    for inicio in pd.date_range(desde, ultimo, freq=BLOQUE):
+        kp, calidad = registros.get(inicio, (None, None))
+        serie.append({"objetivo_inicio": inicio.isoformat(), "kp_observado": kp, "calidad": calidad})
+    con_valor = sum(fila["kp_observado"] is not None for fila in serie)
+    return base | {
+        "estado": "disponible" if con_valor else "observacion_pendiente",
+        "bloques": len(serie), "con_valor": con_valor, "url": url, "serie": serie,
+    }

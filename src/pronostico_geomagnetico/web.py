@@ -24,7 +24,7 @@ from sklearn.utils.validation import check_is_fitted
 from .ai_client import complete
 from .exceptions import OmniLoadError, OmniValidationError
 from .features import BLOQUE, ENTRADAS_MODELO, construir_dataset
-from .fuentes import LOG, ahora_utc, descargar_json, observar_kp, revisar_viento
+from .fuentes import LOG, ahora_utc, descargar_json, observar_kp, observar_rango, revisar_viento
 from .loader import load_omni
 from .operativo import COLUMNAS_KP, METODO_KP, emitir_kp
 from .preprocessor import preprocess_omni
@@ -237,5 +237,12 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             if pd.isna(inicio) or inicio != inicio.floor("3h"):
                 raise HTTPException(422, "Indica el inicio UTC de un bloque de tres horas.")
         return observar_kp(inicio, descargar, reloj)
+
+    @app.get("/api/kp-observado")
+    def kp_observado(desde: date, dias: int = Query(7, ge=1, le=31)):
+        inicio = pd.Timestamp(desde, tz="UTC")
+        if inicio < pd.Timestamp("1932-01-01", tz="UTC"):
+            raise HTTPException(422, "GFZ publica Kp desde 1932.")
+        return observar_rango(inicio, dias, descargar, reloj)
 
     return app
