@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101211">
+  <meta name="theme-color" content="#10191e">
   <meta name="description" content="Estimación y seguimiento del índice geomagnético Kp por bloques UTC.">
   <title>Monitor Kp · Vigilancia geomagnética</title>
   <link rel="icon" href="data:,">
@@ -13,7 +13,7 @@
 <body>
   <header class="mast">
     <div class="wrap mast-inner">
-      <a class="brand" href="#directo"><span class="brand-mark" aria-hidden="true">Kp</span><span class="brand-word">Monitor Kp</span></a>
+      <a class="brand" href="#directo"><span class="brand-mark">Kp</span><span class="brand-slash" aria-hidden="true">/</span><span class="brand-word">Monitor</span></a>
       <nav aria-label="Secciones">
         <a href="#directo">Directo</a><a href="#evaluacion">Evaluación</a><a href="#historico">Histórico</a>
       </nav>
@@ -27,7 +27,7 @@
   <main class="wrap">
     <section class="hero" id="directo" aria-labelledby="titulo">
       <div class="hero-head">
-        <p class="eyebrow">Boletín geomagnético · Índice planetario Kp</p>
+        <p class="eyebrow">Boletín geomagnético</p>
         <h1 id="titulo">Vigilancia geomagnética</h1>
         <p class="lede">Estimación del índice planetario Kp para el próximo bloque completo de tres horas UTC, con seguimiento de cada emisión frente a la observación de GFZ.</p>
         <button id="actualizar" class="primary" type="button">Actualizar y pronosticar</button>
@@ -36,13 +36,40 @@
       <div class="hero-grid">
         <article class="panel forecast" aria-label="Pronóstico del próximo bloque">
           <header class="panel-head">
-            <h2 class="eyebrow">Próximo bloque</h2>
+            <h2 class="eyebrow">Próximo bloque UTC</h2>
             <span id="estado-pronostico" class="badge" role="status">Sin consultar</span>
           </header>
-          <div class="prediction"><strong id="kp-operativo">—</strong>
-            <span class="prediction-caption">Kp previsto <small>Escala planetaria de 0 a 9</small></span>
+          <div class="prediction">
+            <div class="prediction-readout"><strong id="kp-operativo">—</strong>
+              <span class="prediction-caption">Kp previsto <small>Escala de 0 a 9</small></span>
+            </div>
+            <!-- Esquema ilustrativo, no representa una medición ni un pronóstico. -->
+            <svg class="magnetosphere" viewBox="0 0 380 230" fill="none" aria-hidden="true" focusable="false">
+              <g class="field-lines" stroke="currentColor" stroke-width=".9" vector-effect="non-scaling-stroke">
+                <path d="M132 7C-14 38-14 186 132 222" stroke-dasharray="7 6"/>
+                <path d="M106 102C65 54 15 64 14 113S65 174 106 128"/>
+                <path d="M106 101C74 27 0 72 0 115S74 200 106 129"/>
+                <path d="M107 104C79 79 39 80 39 115S79 151 107 126"/>
+                <path d="M108 105C86 89 60 92 60 115S86 139 108 125"/>
+                <path d="M111 103C92 71 91 33 130 50S164 92 125 106"/>
+                <path d="M111 128C92 159 91 197 130 180S164 138 125 124"/>
+                <path d="M121 103C176 39 273 23 380 19"/>
+                <path d="M121 107C193 67 270 65 380 77"/>
+                <path d="M124 110C177 87 247 89 366 106"/>
+                <path d="M124 120C177 143 247 141 366 124"/>
+                <path d="M121 123C193 163 270 165 380 153"/>
+                <path d="M121 127C176 191 273 207 380 211"/>
+                <path d="M125 105C184 71 245 78 257 102S223 153 173 143C151 138 135 132 125 125"/>
+                <path d="M125 109C162 88 195 94 195 115S162 142 125 121"/>
+                <path d="M125 111C145 102 156 104 156 115S145 128 125 119"/>
+              </g>
+              <g class="earth" transform="translate(116 115)">
+                <circle r="20" fill="#162a34" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M-12 -16-6 -17-1 -11-4 -6 0 -4 3 1-1 5-5 4-7 -1-12 -5-15 -9Z M1 1 7 0 12 5 8 10 5 17 1 14-1 8Z M5 -17 12 -14 17 -8 16 -2 12 -1 7 -6 2 -7Z" fill="currentColor" opacity=".78"/>
+              </g>
+            </svg>
           </div>
-          <div class="scale" aria-hidden="true"><div id="marcador" class="scale-marker" hidden></div></div>
+          <div class="scale" aria-hidden="true"><div id="marcador" class="scale-marker" hidden><span id="marcador-valor"></span></div></div>
           <div class="scale-labels" aria-hidden="true"><span>0 · calma</span><span>5 · tormenta</span><span>9</span></div>
           <div class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
             <div class="window-label">Bloques de entrada</div>

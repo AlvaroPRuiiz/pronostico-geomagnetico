@@ -57,9 +57,9 @@ function nodo(etiqueta, valor) {
 }
 
 const SERIES = [
-  { campo: "kp_persistencia", etiqueta: "Persistencia", color: "#9fabcc", trazo: [5, 5] },
-  { campo: "kp_observado", etiqueta: "Observado", color: "#e3b76f", trazo: [] },
-  { campo: "kp_previsto", etiqueta: "Previsto", color: "#8fd3b4", trazo: [] }
+  { campo: "kp_persistencia", etiqueta: "Persistencia", color: "#a4b5d0", trazo: [5, 5] },
+  { campo: "kp_observado", etiqueta: "Observado", color: "#e7b877", trazo: [] },
+  { campo: "kp_previsto", etiqueta: "Previsto", color: "#a5e9d2", trazo: [] }
 ];
 
 function grafica(id, filas, campos = SERIES) {
@@ -102,10 +102,10 @@ function grafica(id, filas, campos = SERIES) {
     const xo = kp => desplazamiento(kp / 9);
     posiciones = datos.map((r, i) => dispersion ? [xo(r.kp_observado), y(r.kp_previsto)] : [xt(tiempos[i]), 0]);
     ctx.font = "12px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = "#a9a89d";
+    ctx.fillStyle = "#adc1c7";
     ctx.textAlign = "right";
     for (const kp of [0, 3, 5, 7, 9]) {
-      ctx.strokeStyle = kp === 5 ? "#6e4a41" : "#262a27";
+      ctx.strokeStyle = kp === 5 ? "#6f534b" : "#30434a";
       ctx.setLineDash(kp === 5 ? [3, 3] : []);
       ctx.beginPath(); ctx.moveTo(l, y(kp)); ctx.lineTo(d, y(kp)); ctx.stroke();
       ctx.fillText(String(kp), l - 6, y(kp) + 3);
@@ -117,11 +117,11 @@ function grafica(id, filas, campos = SERIES) {
       ctx.fillText("Kp observado", (l + d) / 2, b + 28);
       ctx.textAlign = "left";
       ctx.fillText("Kp previsto", l + 8, t + 11);
-      ctx.strokeStyle = "#9fabcc";
+      ctx.strokeStyle = "#a4b5d0";
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(xo(0), y(0)); ctx.lineTo(xo(9), y(9)); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#8fd3b4aa";
+      ctx.fillStyle = "#a5e9d2aa";
       for (const [x, v] of posiciones) {
         ctx.beginPath(); ctx.arc(x, v, 3.4, 0, Math.PI * 2); ctx.fill();
       }
@@ -153,7 +153,7 @@ function grafica(id, filas, campos = SERIES) {
       }
     }
     if (seleccion >= 0) {
-      ctx.strokeStyle = "#f2f0e9";
+      ctx.strokeStyle = "#f3efe7";
       ctx.lineWidth = 1;
       const [x, v] = posiciones[seleccion];
       ctx.beginPath();
@@ -229,6 +229,7 @@ function mostrarDirecto(r) {
   el("marcador").hidden = !valido;
   if (valido) {
     el("marcador").style.left = (100 * r.kp_previsto / 9) + "%";
+    texto("marcador-valor", numero(r.kp_previsto));
     vencimiento = setTimeout(() => {
       badge("estado-pronostico", "Bloque iniciado", "aviso");
       texto("kp-operativo", "—");
