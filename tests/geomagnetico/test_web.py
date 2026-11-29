@@ -126,3 +126,17 @@ def test_directo_api_fuente_caida_sin_modelo(tmp_path):
         assert resultado["motivo"] == "fuente_no_disponible"
         assert resultado["kp_previsto"] is None
         assert resultado["modelo"]["estado"] == "no_disponible"
+
+
+def test_kp_observado_endpoint(tmp_path):
+    def descargar(url):
+        return {"datetime": ["2026-11-22T00:00:00Z"], "Kp": [2.333], "status": ["def"]}
+
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", descargar=descargar,
+                    reloj=lambda: pd.Timestamp("2026-11-23T10:30Z"))
+    with TestClient(app) as cliente:
+        r = cliente.get("/api/kp-observado?desde=2026-11-22&dias=1").json()
+        assert r["estado"] == "disponible" and r["con_valor"] == 1 and r["bloques"] == 8
+        assert cliente.get("/api/kp-observado?desde=2026-11-22&dias=99").status_code == 422
+        assert cliente.get("/api/kp-observado?desde=1900-01-01").status_code == 422
+        assert cliente.get("/api/kp-observado").status_code == 422
