@@ -24,7 +24,7 @@
         </svg><span class="brand-word">MONITOR Kp</span>
       </a>
       <nav aria-label="Secciones">
-        <a href="#directo">Directo</a><a href="#evaluacion">Evaluación</a><a href="#historico">Histórico</a>
+        <a href="#directo">Directo</a><a href="#observado">Observado</a><a href="#evaluacion">Evaluación</a><a href="#historico">Histórico</a>
       </nav>
       <div class="mast-side">
         <time id="reloj-utc" class="utc-clock" datetime="">--:--:-- UTC</time>
@@ -159,6 +159,25 @@
       </div>
       <p id="mensaje-seguimiento" class="muted" role="status"></p>
       <div id="metricas-operativas"></div>
+    </section>
+
+    <section class="section" id="observado" aria-labelledby="obs-titulo">
+      <div class="section-head">
+        <p class="eyebrow">Consulta</p>
+        <h2 id="obs-titulo" class="section-title">Kp observado de días anteriores</h2>
+        <p>Índice Kp medido por GFZ en bloques UTC ya cerrados. No es un pronóstico ni una reproducción del modelo: solo lo observado, provisional o definitivo.</p>
+      </div>
+      <form id="form-observado" class="controls">
+        <div class="filters"><label for="fecha-obs">Desde (UTC; el control usa el formato de tu navegador)</label><input id="fecha-obs" type="date" min="1932-01-01" required><span class="fecha-iso" id="fecha-obs-iso"></span></div>
+        <div class="filters"><label for="dias-obs">Ventana</label><select id="dias-obs"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>7 días</option><option value="14">14 días</option><option value="31">31 días</option></select></div>
+        <button class="secondary" type="submit">Consultar Kp observado</button>
+      </form>
+      <p id="estado-observado" class="notice" role="status">Elige una fecha y consulta GFZ.</p>
+      <div id="resultado-observado" hidden>
+        <div class="legend" aria-label="Series"><span class="obs">Observado</span></div>
+        <div id="grafica-observado" class="chart" data-grafica="linea"></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla con desplazamiento horizontal"><table aria-label="Kp observado por bloque"><thead><tr><th scope="col">Bloque UTC</th><th scope="col">Kp observado</th><th scope="col">Calidad</th></tr></thead><tbody id="tabla-observado"></tbody></table><p class="scroll-hint" aria-hidden="true">Desliza o usa las flechas para ver todas las columnas</p></div>
+      </div>
     </section>
 
     <section class="section" id="evaluacion" aria-labelledby="eval-titulo">
