@@ -414,6 +414,40 @@ el("contrastar").onclick = () => accion(el("contrastar"), "contraste", async () 
   texto("contraste", estadoObservacion(r) + (r.kp_observado == null ? "" :
     " · error absoluto " + numero(Math.abs(p - r.kp_observado))));
 });
+
+el("form-observado").onsubmit = evento => {
+  evento.preventDefault();
+  accion(evento.currentTarget.querySelector("button"), "estado-observado", async () => {
+    el("resultado-observado").hidden = true;
+    const r = await api("/api/kp-observado?desde=" + el("fecha-obs").value + "&dias=" + el("dias-obs").value);
+    const avisos = {
+      sin_bloques_cerrados: "Ese periodo aún no tiene bloques cerrados.",
+      observacion_pendiente: "GFZ aún no ofrece valores válidos para ese periodo.",
+      fuente_no_disponible: "GFZ no está disponible. Vuelve a intentarlo."
+    };
+    if (r.estado !== "disponible") {
+      el("estado-observado").dataset.estado = "aviso";
+      texto("estado-observado", avisos[r.estado] || "Consulta no disponible.");
+      return;
+    }
+    el("estado-observado").dataset.estado = "bueno";
+    texto("estado-observado", r.fuente + " · " + r.con_valor + "/" + r.bloques + " bloques con Kp observado.");
+    const cuerpo = el("tabla-observado");
+    cuerpo.replaceChildren();
+    for (const b of [...r.serie].reverse()) {
+      filaTabla(cuerpo, [sello(b.objetivo_inicio), numero(b.kp_observado),
+        b.calidad === "def" ? "Definitivo" : b.calidad === "pre" ? "Provisional" : "Sin dato"]);
+    }
+    el("resultado-observado").hidden = false;
+    grafica("grafica-observado", r.serie, [SERIES[1]]);
+  });
+};
+(function fechaObservadoInicial() {
+  const control = el("fecha-obs");
+  const hoy = new Date();
+  control.max = hoy.toISOString().slice(0, 10);
+  control.value = new Date(hoy.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+})();
 el("viento").onclick = () => accion(el("viento"), "estado-viento", async () => {
   const r = await api("/api/viento");
   const detalle = r.motivo === "fuente_no_disponible" ? "No se pudo consultar NOAA." :
@@ -457,12 +491,12 @@ api("/api/evaluacion").then(r => {
 /* Los input type=date usan el formato regional del navegador; el texto
    plano junto a cada control muestra la fecha ISO seleccionada real. */
 function fechasIso() {
-  for (const id of ["fecha-eval", "dia-omni"]) {
+  for (const id of ["fecha-eval", "dia-omni", "fecha-obs"]) {
     const c = document.getElementById(id), s = document.getElementById(id + "-iso");
     if (c && s) s.textContent = c.value ? "Fecha seleccionada: " + c.value : "";
   }
 }
-for (const id of ["fecha-eval", "dia-omni"]) {
+for (const id of ["fecha-obs", "fecha-eval", "dia-omni"]) {
   const c = document.getElementById(id);
   if (c) { c.addEventListener("input", fechasIso); c.addEventListener("change", fechasIso); }
 }
