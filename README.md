@@ -476,6 +476,19 @@ Los años ya explorados no se presentan como test intacto. Repetir en proceso
 limpio dio el mismo JSON, pero no equivale a reproducción por un tercero.
 El artefacto no se reentrena después de conocer los resultados de 2026; una versión futura exigiría ajuste, validación y corte nuevos, documentados aparte.
 
+#### Anexo exploratorio: horizontes y ajuste de hiperparámetros
+
+El anexo [`anexo-horizontes/`](anexo-horizontes/README.md) estudia de forma
+retrospectiva y exploratoria seis horizontes de emisión (de 0 a 24 h) y un
+ajuste aleatorio de hiperparámetros con selección 2012-2018. No cambia el
+modelo en producción: la configuración, el punto de corte y el contrato
+temporal actuales se mantienen, y el candidato de hiperparámetros queda
+separado como experimental. Incluye el protocolo con máscaras explícitas
+(evaluación condicionada y política completa con abstención, cada una con la
+misma máscara en numerador y denominador), las tablas de resultados, la
+verificación de fronteras de etiquetas de los 144 folds y los scripts de
+regeneración.
+
 #### Reproducción y trazabilidad
 
 Los datos y artefactos permanecen en `data/`, fuera de Git. Las entradas se
