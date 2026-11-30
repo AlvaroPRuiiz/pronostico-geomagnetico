@@ -181,8 +181,8 @@ Sea **B** el inicio del siguiente múltiplo de tres horas UTC estrictamente post
 | Fuente comprobada | Uso y motivo |
 | --- | --- |
 | API GFZ y archivo WDC con DOI | El mismo índice terrestre en operación y entrenamiento. WDC codifica tercios y se transforma a los tres decimales del JSON. GFZ fija el archivo nowcast tras revisiones y distribuye Kp definitivo. [API GFZ](https://kp.gfz.de/en/data) · [Archivo 10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001) · [Metodología](https://doi.org/10.1029/2020SW002641). |
-| NASA OMNI2 horario | Datos del modelo original, usados solo por la API de reproducción histórica y por la evaluación del Proyecto II, sin pantalla propia en la web. Propaga y calibra viento de varias sondas antes de promediar en referencia terrestre. La última hora de su ventana retrospectiva cierra al inicio del objetivo. [NASA OMNI2, secciones 12–13](https://omniweb.gsfc.nasa.gov/omniweb/html/ow_data.html). |
-| NOAA RTSW y Geospace | RTSW publica Bz GSM en nT, densidad de protones en cm⁻³ y velocidad en km/s en L1. Se usa para diagnóstico de calidad, satélites, edad y cobertura; se descartan duplicados conflictivos, medidas futuras y emparejamientos entre satélites distintos. Geospace estima la llegada a la frontera de su modelo y su equivalencia con OMNI2 no está validada. El 23 de noviembre a las 19:03 UTC, la última llegada estimada del producto largo era 20:04 UTC, antes del cierre requerido por OMNI2 a las 21:00 UTC. Los feeds RTSW actuales respondieron 200 y el antiguo `mag-1-day.json` devolvió 404. [Producto NOAA](https://www.spaceweather.gov/products/solar-wind) · [Aviso de migración](https://www.weather.gov/media/notification/pdf_2026/scn26-21_Data_Format_Changes_Impacting_SWPC_Products.pdf) · [Geospace](https://services.swpc.noaa.gov/products/geospace/). |
+| NASA OMNI2 horario | Datos del modelo original, usados por la API de reproducción histórica, por la evaluación del Proyecto II y por el ajuste y la evaluación retrospectiva del sistema mixto experimental, sin pantalla propia en la web. Propaga y calibra viento de varias sondas antes de promediar en referencia terrestre. La última hora de su ventana retrospectiva cierra al inicio del objetivo. [NASA OMNI2, secciones 12–13](https://omniweb.gsfc.nasa.gov/omniweb/html/ow_data.html). |
+| NOAA RTSW y Geospace | RTSW publica Bz GSM en nT, densidad de protones en cm⁻³ y velocidad en km/s en L1. Se usa para diagnóstico de calidad, satélites, edad y cobertura, y en vivo por la emisión web manual del sistema mixto; se descartan duplicados conflictivos, medidas futuras y emparejamientos entre satélites distintos. Geospace estima la llegada a la frontera de su modelo y su equivalencia con OMNI2 no está validada. El 23 de noviembre a las 19:03 UTC, la última llegada estimada del producto largo era 20:04 UTC, antes del cierre requerido por OMNI2 a las 21:00 UTC. Los feeds RTSW actuales respondieron 200 y el antiguo `mag-1-day.json` devolvió 404. [Producto NOAA](https://www.spaceweather.gov/products/solar-wind) · [Aviso de migración](https://www.weather.gov/media/notification/pdf_2026/scn26-21_Data_Format_Changes_Impacting_SWPC_Products.pdf) · [Geospace](https://services.swpc.noaa.gov/products/geospace/). |
 
 La API GFZ puede devolver un valor provisional que se recalcula con datos de estaciones recibidos más tarde. La aplicación consulta un Kp observado solo después de cerrar el bloque, muestra su calidad y conserva el Kp observado y el error cuando ya está disponible. [Descripción de publicación GFZ](https://datapub.gfz.de/download/10.5880.Kp.0001/kp_index_data_description_20210311.pdf).
 
@@ -356,7 +356,7 @@ con el modelo de clase; el selector afecta a las consultas de la pestaña.
 | Variables compartidas | Kp con retardos 6, 9, 12, 15, 18, 21, 24, 36 y 168 h; máximo de 6–12 h, tendencia, media y máximo de 6–24 h, hora y día del año. Por cada bloque de viento: Bz GSM medio y mínimo, velocidad media y máxima, densidad media y media/máximo de Bs·V, con Bs=max(−Bz,0). |
 | Resolución comparable | OMNI es horario. En vivo, NOAA minuto a minuto se convierte primero en medias horarias y luego en bloques de tres horas. Los mínimos/máximos son de esas medias horarias, no de minutos. Se exige cada hora completa y cada minuto emparejado del mismo satélite activo, con calidad válida. No se rellenan huecos. |
 | Modelo B | `HistGradientBoostingRegressor(early_stopping=False, random_state=42, max_iter=200, learning_rate=0.08)`. Los dos artefactos del sistema mixto se ajustan con datos anteriores al 31 de diciembre de 2023. La semilla es un parámetro reproducible, no un control de incertidumbre. |
-| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. |
+| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. El máximo es estrecho: una repetición en otro entorno obtuvo el argmax en 4,1 (0,4535 frente a 0,4525 con 4,3). El artefacto fijado conserva 4,3 y los scripts fijan `OMP_NUM_THREADS=2` para que el corte sea reproducible. |
 | Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. |
 | Controles | Persistencia, Kp de tres retardos, Kp ampliado de las mismas 15 columnas sin viento, regresión con viento, cuantil 0,8 y clasificador. El agregado de selección anual mezcla familias y no se atribuye a una sola regresión. El modelo elegido para 2026 es regresión por F1 de validación, no por su resultado de 2026. |
 
@@ -388,6 +388,35 @@ concluyente. El bootstrap de esta comparación usa la **regresión con su corte
 propio**, no la selección anual de familias. Los bloques de 1, 3 y 7 días dan un
 resultado coherente para MAE; el IC de F1 de 2026 incluye cero en los tres casos.
 
+Métricas completas del sistema mixto frente a persistencia, calculadas sobre
+las predicciones congeladas de `data/processed/experimento/predicciones_mixto.csv`
+(las 22.888 filas de 2019–octubre 2026, sin huecos). El sesgo es previsto menos
+observado y la correlación es la de Pearson; el skill de RMSE es
+1 − RMSE(mixto)/RMSE(persistencia):
+
+| Periodo | RMSE persistencia | RMSE mixto | R² persistencia | R² mixto | Sesgo persistencia | Sesgo mixto | Correlación persistencia | Correlación mixto | Skill RMSE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2019–oct 2026 | 1,087 | 0,922 | 0,301 | 0,497 | −0,000 | 0,002 | 0,650 | 0,706 | +0,152 |
+| 2019 | 0,964 | 0,803 | 0,168 | 0,424 | −0,000 | 0,099 | 0,584 | 0,663 | +0,168 |
+| 2020 | 0,921 | 0,767 | 0,115 | 0,386 | 0,001 | 0,088 | 0,557 | 0,632 | +0,167 |
+| 2021 | 1,048 | 0,889 | 0,172 | 0,404 | −0,000 | 0,069 | 0,586 | 0,646 | +0,152 |
+| 2022 | 1,160 | 0,971 | 0,131 | 0,391 | −0,002 | −0,033 | 0,565 | 0,632 | +0,163 |
+| 2023 | 1,169 | 1,003 | 0,181 | 0,398 | 0,002 | −0,058 | 0,591 | 0,639 | +0,142 |
+| 2024 | 1,149 | 0,994 | 0,276 | 0,458 | −0,002 | −0,044 | 0,638 | 0,680 | +0,135 |
+| 2025 | 1,132 | 0,967 | 0,302 | 0,491 | 0,002 | −0,072 | 0,651 | 0,703 | +0,146 |
+| 2026 | 1,129 | 0,956 | 0,314 | 0,508 | −0,003 | −0,044 | 0,657 | 0,714 | +0,153 |
+
+El skill es positivo en los ocho años. El sesgo negativo del mixto en los años
+con más tormentas refleja la subestimación de magnitud ya señalada. Una segunda
+revisión, con descarga propia, evaluó un subconjunto de 22.228 bloques y obtuvo
+MAE 0,705 frente a 0,819, RMSE 0,921 frente a 1,088 y R² 0,498 frente a 0,299:
+coincide con esta tabla dentro del redondeo; los 22.888 de aquí son la malla
+completa sin huecos y el subconjunto menor no cambia las conclusiones.
+
+Dos mejoras se probaron y se descartaron por no dar una mejora fiable fuera de
+la ventana de ajuste: una mezcla convexa con la persistencia y una corrección
+de la subestimación en los bloques de tormenta. El sistema queda como se midió.
+
 | Año | Bloques sin viento completo | Tormentas en esos bloques |
 | --- | ---: | ---: |
 | 2019 | 34 | 0 |
@@ -416,7 +445,7 @@ Bz (es campo 17 de OMNI, no 18), uso del bloque de viento todavía abierto y MAE
 calculado tras convertir una decisión a Kp 5. Las cifras anteriores no son válidas.
 Los años ya explorados no se presentan como test intacto. Repetir en proceso
 limpio dio el mismo JSON, pero no equivale a reproducción por un tercero.
-No se reentrena el artefacto después de mirar 2026.
+El artefacto no se reentrena después de conocer los resultados de 2026; una versión futura exigiría ajuste, validación y corte nuevos, documentados aparte.
 
 #### Reproducción y trazabilidad
 
@@ -445,7 +474,10 @@ servicios de pago.
 #### Operación del selector
 
 La web consulta `/api/modelos` y deshabilita cada opción cuyo artefacto no esté
-cargado en ese despliegue, con el mensaje «no disponible en este servidor». Los
+cargado en ese despliegue, con el mensaje «no disponible en este servidor». Si el
+sistema mixto carga solo uno de sus dos componentes, `/api/modelos` lo informa
+como «degradado», la web lo deshabilita igualmente y la emisión mixta se abstiene
+cuando falta el componente con viento. Los
 endpoints `/api/pronostico` y `/api/seguimiento` aceptan el parámetro `modelo`
 (`model` se mantiene como alias heredado) y rechazan modelos desconocidos con
 422. La emisión automática del servidor y de la pestaña usa siempre el modelo

@@ -73,6 +73,8 @@ def emitir_tormentas(
     sin_viento = x.iloc[:, 15:].isna().any(axis=None)
     if sin_viento:
         base |= {
+            # fuente_no_disponible (descarga fallida) ya viene de arriba; si no, es cobertura parcial
+            "motivo_sin_viento": base.get("motivo_sin_viento", "cobertura_parcial"),
             "modo_modelo": "kp_ampliado",
             "nombre_modelo_usado": "Kp ampliado (sin viento)",
             "corte_tormenta": corte_fallback,
