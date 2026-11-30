@@ -88,8 +88,26 @@ def metricas(observado, previsto) -> dict:
     }
 
 
+def metricas_decision(observado, indicio) -> dict:
+    """Clasificación con la decisión registrada al emitir, no con el umbral físico."""
+    y = pd.Series(observado).reset_index(drop=True)
+    d = pd.Series(indicio).reset_index(drop=True).astype(bool)
+    tormenta = y >= UMBRAL
+    vn, fp, fn, vp = map(int, confusion_matrix(tormenta, d, labels=[False, True]).ravel())
+    return {
+        "tormentas": vp + fn, "precision": vp / (vp + fp) if vp + fp else 0.0,
+        "recall": vp / (vp + fn) if vp + fn else 0.0,
+        "f1": 2 * vp / (2 * vp + fp + fn) if 2 * vp + fp + fn else 0.0,
+        "matriz": [[vn, fp], [fn, vp]],
+    }
+
+
 def resumen_comparacion(serie: pd.DataFrame, esperados: int) -> dict:
-    """Mide ambos métodos solo sobre la intersección de bloques disponibles."""
+    """Mide ambos métodos solo sobre la intersección de bloques disponibles.
+
+    "modelo" aplica el umbral físico Kp >= 5 al valor numérico; si la serie trae
+    "indicio_tormenta" (la decisión registrada al emitir, con el corte del modelo),
+    se informa aparte como "modelo_decision"."""
     comun = serie[["kp_observado", "kp_previsto", "kp_persistencia"]].dropna()
     resultado = {"bloques": len(comun), "esperados": esperados,
                  "cobertura": len(comun) / esperados if esperados else None}
@@ -97,6 +115,12 @@ def resumen_comparacion(serie: pd.DataFrame, esperados: int) -> dict:
         y = comun["kp_observado"]
         resultado["modelo"] = metricas(y, comun["kp_previsto"])
         resultado["persistencia"] = metricas(y, comun["kp_persistencia"])
+        if "indicio_tormenta" in serie.columns:
+            indicio = serie.loc[comun.index, "indicio_tormenta"].dropna()
+            if len(indicio):
+                resultado["modelo_decision"] = metricas_decision(
+                    serie.loc[indicio.index, "kp_observado"], indicio)
+                resultado["bloques_decision"] = int(len(indicio))
     return resultado
 
 

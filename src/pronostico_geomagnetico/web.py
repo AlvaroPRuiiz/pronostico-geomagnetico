@@ -120,6 +120,9 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         if clave == MODELO_DEFECTO:
             resultado = emitir_kp(modelo, descargar, reloj)
         else:
+            if modelo is None:  # degradado sin componente con viento: se abstiene
+                return {"estado": "sin_pronostico", "motivo": "modelo_no_disponible",
+                        "modelo": info, "modelo_id": clave}
             resultado = emitir_tormentas(modelo, descargar, reloj, app.state.corte_tormentas,
                                          app.state.fallback, app.state.corte_fallback)
             if resultado.get("modo_modelo") == "kp_ampliado":
@@ -159,25 +162,37 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         app.state.operativo, app.state.info_operativo = cargar(ruta_operativo, COLUMNAS_KP, METODO_KP)
         ruta_b = Path(ruta_tormentas or os.getenv("KP_STORM_MODEL_PATH",
                                                  str(carpeta_evaluacion / MODELOS["kp_viento_solar"]["archivo"])))
-        modelo_b, info_b = cargar(ruta_b, MODELOS["kp_viento_solar"]["entradas"],
-                                  MODELOS["kp_viento_solar"]["tipo"])
-        def validar_metadatos(ruta, modelo, info):
+        def validar_metadatos(ruta):
+            """Coteja el hash y el corte ANTES de deserializar el Joblib."""
             try:
                 metadatos = json.loads(ruta.with_suffix(".json").read_text(encoding="utf-8"))
-                if metadatos["sha256_modelo"] != info["version"]:
-                    raise ValueError("El umbral no corresponde al modelo cargado.")
+                if metadatos["sha256_modelo"] != hashlib.sha256(ruta.read_bytes()).hexdigest():
+                    raise ValueError("El umbral no corresponde al modelo.")
                 corte = metadatos["corte_tormenta"]
                 if type(corte) not in (int, float) or not 0 <= corte <= 9:
                     raise ValueError("Corte inválido.")
-                return modelo, info, corte
+                return corte
             except (OSError, ValueError, KeyError, TypeError):
-                return None, info | {"estado": "no_disponible", "motivo": "metadatos_no_validos"}, None
-        modelo_b, info_b, app.state.corte_tormentas = validar_metadatos(ruta_b, modelo_b, info_b)
+                return None
+
+        def cargar_mixto(ruta, columnas, tipo):
+            corte = validar_metadatos(ruta)
+            if corte is None:
+                return None, {"estado": "no_disponible", "version": None, "metodo": tipo,
+                              "motivo": "metadatos_no_validos"}, None
+            modelo, info = cargar(ruta, columnas, tipo)
+            return modelo, info, corte if modelo is not None else None
+
+        modelo_b, info_b, app.state.corte_tormentas = cargar_mixto(
+            ruta_b, MODELOS["kp_viento_solar"]["entradas"], MODELOS["kp_viento_solar"]["tipo"])
         ruta_fallback = ruta_b.with_name("modelo_kp_ampliado.joblib")
-        fallback, info_fallback = cargar(ruta_fallback, MODELOS["kp_viento_solar"]["entradas"][:15],
-                                         "Kp ampliado (sin viento)")
-        app.state.fallback, app.state.info_fallback, app.state.corte_fallback = validar_metadatos(
-            ruta_fallback, fallback, info_fallback)
+        app.state.fallback, app.state.info_fallback, app.state.corte_fallback = cargar_mixto(
+            ruta_fallback, MODELOS["kp_viento_solar"]["entradas"][:15], "Kp ampliado (sin viento)")
+        # El mixto solo se ofrece cargado si sus dos componentes lo están; con uno, degradado.
+        if info_b["estado"] == "cargado" or app.state.info_fallback["estado"] == "cargado":
+            info_b = info_b | {"estado": "cargado" if info_b["estado"] == app.state.info_fallback["estado"] == "cargado" else "degradado",
+                               "componentes": {"viento": info_b["estado"] if info_b["estado"] != "degradado" else "cargado",
+                                               "respaldo": app.state.info_fallback["estado"]}}
         # Una versión del sistema mixto identifica ambos artefactos y sus cortes.
         info_b = info_b | {"version_viento": info_b["version"],
                            "version_fallback": app.state.info_fallback["version"],

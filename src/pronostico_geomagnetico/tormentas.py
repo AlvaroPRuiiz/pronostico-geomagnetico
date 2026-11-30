@@ -60,7 +60,7 @@ def matriz_tormentas(kp, viento, objetivos):
     x["media_6_24"] = x[COLUMNAS_RETARDOS[:7]].mean(axis=1, skipna=False)
     x["max_6_24"] = x[COLUMNAS_RETARDOS[:7]].max(axis=1, skipna=False)
     x["hora"] = objetivos.hour
-    x["dia_anio"] = objetivos.dayofyear
+    x["dia_anio"] = objetivos.day_of_year
     for h in (6, 9):
         valores = viento.reindex(objetivos - pd.Timedelta(hours=h))
         for c in COLUMNAS_VIENTO:

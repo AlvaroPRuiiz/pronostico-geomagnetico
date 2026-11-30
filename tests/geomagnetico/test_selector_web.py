@@ -35,6 +35,7 @@ def artefactos(tmp_path):
     return {
         "operativo": artefacto(tmp_path / "modelo_operativo.joblib", COLUMNAS_KP, None),
         "tormentas": artefacto(tmp_path / "modelo_tormentas.joblib", COLUMNAS_TORMENTAS, 4.3),
+        "respaldo": artefacto(tmp_path / "modelo_kp_ampliado.joblib", COLUMNAS_TORMENTAS[:15], 3.9),
         "carpeta": tmp_path,
     }
 
@@ -152,3 +153,25 @@ def test_assets_usan_api_modelos_y_parametro_en_espanol(tmp_path):
         assert "/api/pronostico?modelo=" in js
         assert "&modelo=" in js
         assert "modelo-elegido" in js
+
+
+def test_estado_degradado_sin_respaldo(artefactos):
+    """Con el componente con viento cargado pero sin respaldo: degradado, no cargado."""
+    artefactos["respaldo"].unlink()
+    artefactos["respaldo"].with_suffix(".json").unlink()
+    with TestClient(app_completa(artefactos)) as cliente:
+        estados = {m["id"]: m["estado"] for m in cliente.get("/api/modelos").json()["modelos"]}
+        assert estados["kp_viento_solar"] == "degradado"
+        assert estados[MODELO_DEFECTO] == "cargado"
+
+
+def test_estado_degradado_sin_viento_se_abstiene(artefactos):
+    """Solo con el respaldo: degradado y la emisión mixta se abstiene declarándolo."""
+    artefactos["tormentas"].unlink()
+    artefactos["tormentas"].with_suffix(".json").unlink()
+    with TestClient(app_completa(artefactos)) as cliente:
+        estados = {m["id"]: m["estado"] for m in cliente.get("/api/modelos").json()["modelos"]}
+        assert estados["kp_viento_solar"] == "degradado"
+        r = cliente.post("/api/pronostico?modelo=kp_viento_solar").json()
+        assert r["estado"] == "sin_pronostico"
+        assert r["motivo"] == "modelo_no_disponible"
