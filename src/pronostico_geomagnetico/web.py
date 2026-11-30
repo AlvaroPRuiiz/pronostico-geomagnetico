@@ -28,6 +28,8 @@ from .features import BLOQUE, ENTRADAS_MODELO, construir_dataset
 from .fuentes import LOG, ahora_utc, descargar_json, observar_kp, observar_rango, revisar_viento
 from .loader import load_omni
 from .operativo import COLUMNAS_KP, METODO_KP, emitir_kp
+from .modelos import MODELOS, MODELO_DEFECTO
+from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
 from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer_auditoria,
                        mejor_observacion, seguimiento)
@@ -85,7 +87,7 @@ def reproducir_dia(dia, carpeta, modelo, reloj):
 
 def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
               descargar=descargar_json, reloj=ahora_utc, *, ruta_operativo=None,
-              carpeta_evaluacion=None) -> FastAPI:
+              carpeta_evaluacion=None, ruta_tormentas=None) -> FastAPI:
     load_dotenv()
     ruta_modelo = Path(ruta_modelo or os.getenv("KP_MODEL_PATH", "data/processed/modelo_kp.joblib"))
     carpeta_omni = Path(carpeta_omni or os.getenv("KP_OMNI_DIR", "data/raw"))
@@ -108,8 +110,22 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             LOG.warning("Modelo %s no disponible: %s", metodo, error)
             return None, info
 
-    def emitir():
-        resultado = emitir_kp(app.state.operativo, descargar, reloj) | {"modelo": app.state.info_operativo}
+    def elegir(clave):
+        if clave not in MODELOS:
+            raise HTTPException(422, "Modelo desconocido.")
+        return app.state.modelos[clave]
+
+    def emitir(clave=MODELO_DEFECTO):
+        modelo, info = elegir(clave)
+        if clave == MODELO_DEFECTO:
+            resultado = emitir_kp(modelo, descargar, reloj)
+        else:
+            resultado = emitir_tormentas(modelo, descargar, reloj, app.state.corte_tormentas,
+                                         app.state.fallback, app.state.corte_fallback)
+            if resultado.get("modo_modelo") == "kp_ampliado":
+                info = app.state.info_fallback | {"version": info["version"], "version_sistema": info["version"]}
+                resultado["modelo_usado_version"] = app.state.info_fallback["version"]
+        resultado |= {"modelo": info, "modelo_id": clave}
         if resultado["estado"] == "emitido":
             resultado["auditoria_id"] = guardar_auditoria(carpeta_auditoria / "directo", resultado)
         LOG.info("Directo %s: %s", resultado["objetivo_inicio"],
@@ -136,6 +152,35 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
     async def iniciar(app):
         app.state.modelo, app.state.info = cargar(ruta_modelo, ENTRADAS_MODELO, "OMNI2 histórico")
         app.state.operativo, app.state.info_operativo = cargar(ruta_operativo, COLUMNAS_KP, METODO_KP)
+        ruta_b = Path(ruta_tormentas or os.getenv("KP_STORM_MODEL_PATH",
+                                                 str(carpeta_evaluacion / MODELOS["kp_viento_solar"]["archivo"])))
+        modelo_b, info_b = cargar(ruta_b, MODELOS["kp_viento_solar"]["entradas"],
+                                  MODELOS["kp_viento_solar"]["tipo"])
+        def validar_metadatos(ruta, modelo, info):
+            try:
+                metadatos = json.loads(ruta.with_suffix(".json").read_text(encoding="utf-8"))
+                if metadatos["sha256_modelo"] != info["version"]:
+                    raise ValueError("El umbral no corresponde al modelo cargado.")
+                corte = metadatos["corte_tormenta"]
+                if type(corte) not in (int, float) or not 0 <= corte <= 9:
+                    raise ValueError("Corte inválido.")
+                return modelo, info, corte
+            except (OSError, ValueError, KeyError, TypeError):
+                return None, info | {"estado": "no_disponible", "motivo": "metadatos_no_validos"}, None
+        modelo_b, info_b, app.state.corte_tormentas = validar_metadatos(ruta_b, modelo_b, info_b)
+        ruta_fallback = ruta_b.with_name("modelo_kp_ampliado.joblib")
+        fallback, info_fallback = cargar(ruta_fallback, MODELOS["kp_viento_solar"]["entradas"][:15],
+                                         "Kp ampliado (sin viento)")
+        app.state.fallback, app.state.info_fallback, app.state.corte_fallback = validar_metadatos(
+            ruta_fallback, fallback, info_fallback)
+        # Una versión del sistema mixto identifica ambos artefactos y sus cortes.
+        info_b = info_b | {"version_viento": info_b["version"],
+                           "version_fallback": app.state.info_fallback["version"],
+                           "version": hashlib.sha256(json.dumps([info_b["version"],
+                               app.state.info_fallback["version"], app.state.corte_tormentas,
+                               app.state.corte_fallback]).encode()).hexdigest()}
+        app.state.modelos = {MODELO_DEFECTO: (app.state.operativo, app.state.info_operativo),
+                             "kp_viento_solar": (modelo_b, info_b)}
         tarea = asyncio.create_task(ciclo_automatico()) if os.getenv("KP_EMISION_AUTO") == "1" else None
         yield
         if tarea:
@@ -154,10 +199,16 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         return {"estado": "ok" if disponible else "degradado", "modelo": app.state.info,
                 "modelo_operativo": app.state.info_operativo}
 
+    @app.get("/api/modelos")
+    def modelos():
+        return {"defecto": MODELO_DEFECTO, "modelos": [
+            {"id": clave, "nombre": valor["nombre"], "experimental": valor["experimental"],
+             "estado": elegir(clave)[1]["estado"]} for clave, valor in MODELOS.items()]}
+
     @app.post("/api/pronostico")
-    def pronostico():
+    def pronostico(model: str = MODELO_DEFECTO):
         try:
-            return emitir()
+            return emitir(model)
         except OSError as error:
             LOG.error("No se pudo guardar la emisión: %s", error)
             raise HTTPException(503, "No se pudo registrar el pronóstico.") from error
@@ -167,9 +218,9 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         return revisar_viento(descargar, reloj)
 
     @app.get("/api/seguimiento")
-    def emisiones(dias: int = Query(7, ge=1, le=90)):
+    def emisiones(dias: int = Query(7, ge=1, le=90), model: str = MODELO_DEFECTO):
         ahora = reloj()
-        return seguimiento(carpeta_auditoria, app.state.info_operativo["version"],
+        return seguimiento(carpeta_auditoria, elegir(model)[1]["version"],
                            ahora - pd.Timedelta(days=dias), ahora)
 
     @app.post("/api/pronosticos/{identificador}/observacion")

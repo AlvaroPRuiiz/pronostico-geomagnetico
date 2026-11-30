@@ -4,6 +4,35 @@
 
 Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
 
+## Por qué vigilar el Kp
+
+La magnetosfera es el entorno dominado por el campo magnético de la Tierra.
+Actúa como un escudo frente a gran parte de las partículas del Sol, pero no es
+una barrera perfecta. Las variaciones del viento solar pueden perturbarla y
+alterar redes eléctricas, satélites, navegación y radio. Ese es el motivo del
+proyecto: estimar cuánto se perturba el campo y comparar la estimación con lo
+que realmente se observa. [NASA: la magnetosfera y su protección](https://science.nasa.gov/earth/earths-magnetosphere-protecting-our-planet-from-harmful-space-energy/).
+
+Kp es un índice planetario de 0 a 9 calculado por bloques de tres horas, no una
+medida de daño local. NOAA sitúa el inicio de tormenta en Kp 5. Sus efectos son
+**posibles**, no consecuencias seguras para cada instalación o lugar.
+
+| Kp de referencia | Escala NOAA | Red eléctrica | Satélites | Navegación, radio y auroras |
+| --- | --- | --- | --- | --- |
+| 0–4 | Sin nivel G de tormenta | Esta escala no asigna efectos de tormenta. | No implica ausencia de otros riesgos espaciales. | Kp por sí solo no garantiza condiciones locales ni visibilidad de auroras. |
+| 5 | G1, menor | Fluctuaciones débiles. | Posible impacto menor en operaciones. | Auroras habituales en latitudes altas. NOAA no atribuye en G1 fallos generales de GPS o radio. |
+| 6 | G2, moderada | Alarmas de voltaje en latitudes altas; tormentas prolongadas pueden dañar transformadores. | Pueden requerirse correcciones de orientación; cambios de rozamiento afectan a la predicción orbital. | La radio HF puede debilitarse en latitudes altas; auroras hasta unos 55° de latitud geomagnética. |
+| 7 | G3, fuerte | Pueden requerirse correcciones de voltaje y producirse falsas alarmas en protecciones. | Carga superficial, mayor rozamiento en órbitas bajas y posibles correcciones de orientación. | Problemas intermitentes de navegación por satélite y radio de baja frecuencia, HF intermitente; auroras hasta unos 50° geomagnéticos. |
+| 8, incluido 9− | G4, severa | Problemas extendidos de control de voltaje y desconexiones erróneas de protecciones. | Carga superficial y problemas de seguimiento u orientación. | Navegación por satélite degradada durante horas, HF esporádica y radio de baja frecuencia alterada; auroras hasta unos 45° geomagnéticos. |
+| 9 | G5, extrema | Posible colapso de algunas redes, apagones y daños en transformadores. | Carga superficial extensa y problemas de orientación, enlace y seguimiento. | HF imposible en muchas zonas durante uno o dos días, navegación por satélite degradada durante días y radio de baja frecuencia interrumpida durante horas; auroras observadas hasta unos 40° geomagnéticos. |
+
+Fuente: [NOAA SWPC, escalas de tormentas geomagnéticas G1–G5](https://www.swpc.noaa.gov/noaa-scales-explanation),
+consultada el 30 de noviembre de 2026. La notación 9− equivale a 8⅔ y NOAA la
+incluye en G4. No se deben redondear tercios de Kp para cambiar de categoría.
+Las escalas de radiación solar S y apagones de radio R son diferentes; no se
+deducen de este Kp. La aplicación es una estimación académica, no una alerta
+operativa ni una recomendación para maniobrar satélites o redes eléctricas.
+
 ## Organización
 
 El código está en `src/ventas_app/` y `src/pronostico_geomagnetico/`, y sus pruebas en `tests/ventas/` y `tests/geomagnetico/`. Los datasets se descargan en `data/` (excluida de Git) y los notebooks en `notebooks/`.
@@ -297,3 +326,109 @@ Fuentes de condiciones, consultadas el 30 de noviembre de 2026:
 [UptimeRobot Free](https://uptimerobot.com/pricing/) y
 [cron-job.org FAQ](https://cron-job.org/en/faq/).
 Las cuentas y los paneles privados no forman parte del repositorio.
+
+### Comparación de modelos
+
+El selector conserva **Gradient boosting (clase)** como opción por defecto,
+con sus tres retardos GFZ de 6, 9 y 12 h y el artefacto ya evaluado. La opción
+**Kp + viento solar (mixto experimental)** usa una regresión HGB con Kp pasado,
+calendario y viento cuando está completo. Si falta viento o falla NOAA, cambia
+a **Kp ampliado (sin viento)**, con aviso visible y nombre registrado. No
+sustituye datos ausentes ni presenta ese resultado como una emisión con viento.
+Si también falta Kp, se abstiene. La tarea del servidor sigue emitiendo solo
+con el modelo de clase; el selector afecta a las consultas de la pestaña.
+
+| Decisión | Motivo y control |
+| --- | --- |
+| Mismo horizonte | Para el objetivo B se usan Kp desde B−6 h y viento de [B−9 h, B−6 h) y [B−6 h, B−3 h). El bloque abierto [B−3 h, B) queda excluido. |
+| Variables compartidas | Kp con retardos 6, 9, 12, 15, 18, 21, 24, 36 y 168 h; máximo de 6–12 h, tendencia, media y máximo de 6–24 h, hora y día del año. Por cada bloque de viento: Bz GSM medio y mínimo, velocidad media y máxima, densidad media y media/máximo de Bs·V, con Bs=max(−Bz,0). |
+| Resolución comparable | OMNI es horario. En vivo, NOAA minuto a minuto se convierte primero en medias horarias y luego en bloques de tres horas. Los mínimos/máximos son de esas medias horarias, no de minutos. Se exige cada hora completa y cada minuto emparejado del mismo satélite activo, con calidad válida. No se rellenan huecos. |
+| Modelo B | `HistGradientBoostingRegressor(early_stopping=False, random_state=42, max_iter=200, learning_rate=0.08)`. Los dos artefactos del sistema mixto se ajustan con datos anteriores al 31 de diciembre de 2023. La semilla es un parámetro reproducible, no un control de incertidumbre. |
+| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. |
+| Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. |
+| Controles | Persistencia, Kp de tres retardos, Kp ampliado de las mismas 15 columnas sin viento, regresión con viento, cuantil 0,8 y clasificador. El agregado de selección anual mezcla familias y no se atribuye a una sola regresión. El modelo elegido para 2026 es regresión por F1 de validación, no por su resultado de 2026. |
+
+#### Resultados y límites de la medida
+
+Sistema mixto experimental: viento si está completo, si no Kp ampliado declarado.
+En 2019–octubre 2026 hay **22.888 bloques y 528 tormentas observadas (Kp≥5)**.
+El error medio es menor que persistencia en los ocho años. La detección es
+**no concluyente, con ventaja pequeña e inestable**: pierde en 2024–2025.
+Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
+
+| Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
+| --- | ---: | ---: | --- |
+| 2019–oct 2026, sistema mixto | 0,706 | 0,381 | 235 / 472 / 293 |
+| Mismas filas, persistencia | 0,818 | 0,366 | 193 / 334 / 335 |
+| Ene–oct 2026, mixto (2.432 bloques, 90 tormentas) | 0,732 | 0,411 | 30 / 26 / 60 |
+| Mismas filas, persistencia | 0,854 | 0,346 | 31 / 58 / 59 |
+
+Bootstrap pareado por bloques de **7 días, 3.000 réplicas**, sistema mixto menos
+persistencia: diferencia F1 agregada +0,0147, IC95% [−0,0177, +0,0474]; en 2026
++0,0646, IC [−0,0137, +0,1206]. Incluyen cero. Diferencia MAE agregada −0,1119,
+IC [−0,1193, −0,1045]; en 2026 −0,1219, IC [−0,1456, −0,0992]. Son intervalos
+retrospectivos, no garantías de rendimiento futuro.
+
+En las filas con viento completo, añadir viento al Kp ampliado reduce MAE unos
+0,035 en agregado (0,041 en 2026). Frente a ese control con las mismas variables
+Kp/calendario, mejora MAE y F1; frente a persistencia, la diferencia de F1 no es
+concluyente. El bootstrap de esta comparación usa la **regresión con su corte
+propio**, no la selección anual de familias. Los bloques de 1, 3 y 7 días dan un
+resultado coherente para MAE; el IC de F1 de 2026 incluye cero en los tres casos.
+
+| Año | Bloques sin viento completo | Tormentas en esos bloques |
+| --- | ---: | ---: |
+| 2019 | 34 | 0 |
+| 2020 | 10 | 0 |
+| 2021 | 127 | 0 |
+| 2022 | 31 | 1 |
+| 2023 | 105 | 7 |
+| 2024 | 133 | 3 |
+| 2025 | 64 | 0 |
+| Ene–oct 2026 | 156 | 5 |
+
+Las 16 tormentas de esta tabla **sí están incluidas** en las cifras del sistema
+mixto mediante el modo sin viento. La disponibilidad real de NOAA será menor
+que la cobertura del archivo OMNI revisado: la prueba no mide esa disponibilidad.
+
+Los Kp provienen del [archivo definitivo GFZ](https://datapub.gfz.de/download/10.5880.Kp.0001/Kp_definitive/),
+incluido `Kp_def2026.wdc`, que terminaba el 31 de octubre y figuraba actualizado
+el 9 de noviembre de 2026. GFZ distingue ese producto del nowcast. Las entradas
+Kp definitivas se usan como sustituto retrospectivo de lo disponible: no hay
+recibos originales y sus revisiones pueden favorecer la medida. OMNI contiene
+viento limpio y propagado a referencia terrestre, mientras NOAA observa en L1.
+**La evaluación no valida la equivalencia OMNI–NOAA ni el rendimiento en vivo.**
+
+Se corrigieron antes de fijar esta tabla tres errores del prototipo: columna
+Bz (es campo 17 de OMNI, no 18), uso del bloque de viento todavía abierto y MAE
+calculado tras convertir una decisión a Kp 5. Las cifras anteriores no son válidas.
+Los años ya explorados no se presentan como test intacto. Repetir en proceso
+limpio dio el mismo JSON, pero no equivale a reproducción por un tercero.
+No se reentrena el artefacto después de mirar 2026.
+
+#### Reproducción y trazabilidad
+
+Los datos y artefactos permanecen en `data/`, fuera de Git. Las entradas se
+construyen en `tormentas.py` tanto en lote como en directo. NOAA usa
+`json/rtsw/rtsw_mag_1m.json` y `json/rtsw/rtsw_wind_1m.json`, con `active=true`,
+calidad válida y pares del mismo satélite. Las rutas antiguas no se usan.
+Los metadatos JSON guardan los cortes y el hash de cada Joblib; un hash distinto
+invalida el artefacto. El registro de una emisión guarda el modelo realmente
+usado, su versión, corte, fuentes, cobertura y recepción. El seguimiento del
+selector no mezcla el modelo de clase con el sistema mixto.
+
+```bash
+# Con GFZ Kp_def2000.wdc...Kp_def2026.wdc y OMNI omni2_2000.dat...omni2_2026.dat en data/raw:
+OMP_NUM_THREADS=2 python -m src.pronostico_geomagnetico.comparar_modelos --salida data/processed/experimento
+# Apuntar KP_STORM_MODEL_PATH a data/processed/experimento/modelo_tormentas.joblib.
+# modelo_kp_ampliado.joblib y ambos JSON deben estar en esa misma carpeta.
+```
+
+El módulo genera modelos, curvas, predicciones por año y `auditoria.json` con
+huellas de archivos. El modelo de clase se genera con `evaluacion.py`, no se
+sobrescribe. Los scripts de controles estadísticos se conservan en
+`scripts/` con sus instrucciones. No requieren servicios de pago.
+
+El pipeline final editable y su imagen se guardan en
+`src/imagenes/pipeline-final.drawio` y `src/imagenes/pipeline-final.png`.
+Los originales `diagrama.drawio`, `diagrama.svg` y `diagrama.png` se conservan.

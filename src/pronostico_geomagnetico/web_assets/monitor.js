@@ -210,10 +210,21 @@ function estadoObservacion(r) {
   }[r.estado] || "Observación no disponible.";
 }
 
+let modeloElegido = "gradient_boosting", revisionModelo = 0;
 let vencimiento;
 function mostrarDirecto(r) {
   clearTimeout(vencimiento);
   const valido = r.estado === "emitido";
+  if (r.experimental) {
+    texto("nota-modelo", (r.nombre_modelo_usado || "Sistema mixto experimental") + ". " +
+      (r.aviso_modelo || "Viento completo y Kp pasado. ") +
+      "Validación retrospectiva con OMNI revisado, no con NOAA en vivo. Detección de tormentas no concluyente.");
+    texto("nota-ventana", "B es el próximo bloque completo. Kp: retardos de 6 h a 7 días. Viento: bloques B−9 a B−6 h y B−6 a B−3 h. Sin viento, usa Kp ampliado y lo indica.");
+  } else {
+    texto("nota-modelo", "Gradient boosting (clase): tres Kp pasados. El seguimiento corresponde al modelo elegido.");
+    texto("nota-ventana", "B es el inicio del próximo bloque UTC completo.");
+  }
+  el("diagrama-ventana").hidden = !!r.experimental;
   badge("estado-pronostico", valido ? "Emitido" : "Sin pronóstico", valido ? "bueno" : "aviso");
   texto("kp-operativo", numero(r.kp_previsto));
   texto("intervalo", intervalo(r.objetivo_inicio, r.objetivo_fin));
@@ -225,6 +236,11 @@ function mostrarDirecto(r) {
   badge("cobertura", r.bloques_validos + "/" + r.bloques_esperados + " bloques", valido ? "bueno" : "aviso");
   texto("mensaje-pronostico", valido ? "Persistencia al emitir: Kp " + numero(r.kp_persistencia) + ". La observación llegará tras el cierre."
     : motivos[r.motivo] || "Pronóstico no disponible.");
+  if (valido && r.experimental) {
+    texto("mensaje-pronostico", "Persistencia al emitir: Kp " + numero(r.kp_persistencia) +
+      ". Indicio experimental: " + (r.indicio_tormenta ? "sí" : "no") +
+      " (corte de decisión " + numero(r.corte_tormenta) + ", no cambia el umbral físico Kp 5). No es una alerta operativa.");
+  }
   el("mensaje-pronostico").dataset.estado = valido ? "bueno" : "aviso";
   const marcador = el("marcador");
   marcador.hidden = !valido;
@@ -305,7 +321,9 @@ function pintarMetricas(id, c, operativo = false) {
 }
 
 async function actualizarSeguimiento() {
-  const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value);
+  const revision = revisionModelo;
+  const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value + "&model=" + modeloElegido);
+  if (revision !== revisionModelo) return r;
   const pares = r.comparacion.bloques;
   const cuenta = (n, singular, plural) => n + " " + (n === 1 ? singular : plural);
   texto("resumen-operativo", (r.estado === "evaluacion_pendiente" ? "Evaluación operativa pendiente" : "Muestra operativa acumulada") +
@@ -330,7 +348,8 @@ async function actualizarSeguimiento() {
       });
       estado = boton;
     }
-    filaTabla(cuerpo, [intervalo(fila.objetivo_inicio, fila.objetivo_fin), numero(fila.kp_previsto),
+    filaTabla(cuerpo, [intervalo(fila.objetivo_inicio, fila.objetivo_fin) +
+      (fila.nombre_modelo_usado ? " · " + fila.nombre_modelo_usado : ""), numero(fila.kp_previsto),
       numero(fila.kp_persistencia), numero(fila.kp_observado), numero(o?.error_absoluto), estado]);
   }
   return r;
@@ -354,10 +373,12 @@ async function pronosticar(auto = false) {
     if (auto) programarAutomatico(REINTENTO_MS);
     return;
   }
+  const revision = revisionModelo, modeloConsulta = modeloElegido;
   await accion(boton, "mensaje-pronostico", async () => {
     badge("estado-pronostico", "Consultando GFZ", "aviso");
     try {
-      const r = await api("/api/pronostico", "POST");
+      const r = await api("/api/pronostico?model=" + modeloConsulta, "POST");
+      if (revision !== revisionModelo) return;
       mostrarDirecto(r);
       objetivoMostrado = r.estado === "emitido" ? Date.parse(r.objetivo_inicio) : 0;
       fallos = r.estado === "emitido" ? 0 : fallos + 1;
@@ -372,6 +393,16 @@ async function pronosticar(auto = false) {
   else { fallos = 0; programarAutomatico(); }
 }
 
+el("modelo-elegido").onchange = () => {
+  modeloElegido = el("modelo-elegido").value;
+  revisionModelo += 1;
+  clearTimeout(vencimiento);
+  fallos = 0;
+  texto("kp-operativo", "—");
+  el("marcador").hidden = true;
+  texto("nota-modelo", "Cambiando de modelo; la consulta anterior se conserva solo en su registro.");
+  pronosticar(true);
+};
 el("actualizar").onclick = () => { fallos = 0; pronosticar(); };
 /* Al abrir la página, o al volver a ella tras suspender el equipo, se pone al día. */
 document.addEventListener("visibilitychange", () => {
