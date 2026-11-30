@@ -341,7 +341,7 @@ let automatico, fallos = 0, objetivoMostrado = 0;
 
 /* Al cerrar cada bloque UTC de 3 h se calcula solo el pronóstico del siguiente.
    GFZ tarda unos minutos en publicar, así que se espera 90 s y, si aún no hay
-   datos, se reintenta cada 2 min hasta 5 veces. */
+   datos, se reintenta cada 2 min, hasta 5 reintentos (6 intentos en total). */
 function programarAutomatico(espera) {
   clearTimeout(automatico);
   const cierre = Math.ceil((Date.now() + 1) / BLOQUE_MS) * BLOQUE_MS;
@@ -350,7 +350,10 @@ function programarAutomatico(espera) {
 
 async function pronosticar(auto = false) {
   const boton = el("actualizar");
-  if (boton.disabled) return;
+  if (boton.disabled) {  // hay una consulta en curso: el ciclo automático no se corta
+    if (auto) programarAutomatico(REINTENTO_MS);
+    return;
+  }
   await accion(boton, "mensaje-pronostico", async () => {
     badge("estado-pronostico", "Consultando GFZ", "aviso");
     try {

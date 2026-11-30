@@ -3,6 +3,7 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const codigo = fs.readFileSync(__dirname + "/../../src/pronostico_geomagnetico/web_assets/monitor.js", "utf8");
 const HORA = 3600e3;
 let ahora = Date.UTC(2026, 10, 30, 11, 59, 0), pendientes = [], llamadas = [], respuestas = [];
+const ocupado = { disabled: true };
 const nodo = () => new Proxy(function () {}, {
   get: (t, k) => k === "disabled" || k === "hidden" ? t[k] || false : k === Symbol.toPrimitive ? () => "" : k === "children" || k === "dataset" || k === "style" ? nodo() : (k in t ? t[k] : nodo()),
   set: (t, k, v) => { t[k] = v; return true; }, apply: () => nodo()
@@ -44,5 +45,14 @@ const avanzar = async hasta => {
   assert.strictEqual(emisiones(), 5, "tras el cierre de las 15:00 reintenta cada 2 min hasta que hay datos");
   await avanzar(Date.UTC(2026, 10, 30, 17, 0, 0));
   assert.strictEqual(emisiones(), 5, "no consulta fuera de los cierres");
+  // Consulta en curso cuando salta el temporizador: el ciclo debe reprogramarse, no cortarse.
+  const antes = emisiones();
+  contexto.document.getElementById = id => id === "actualizar" ? ocupado : nodo();
+  pendientes.length = 0;
+  await avanzar(ahora + 1);
+  vm.runInContext("programarAutomatico()", contexto);
+  await avanzar(ahora + HORA * 3 + 200e3);
+  assert.strictEqual(emisiones(), antes, "con el botón ocupado no emite");
+  assert.ok(pendientes.length > 0, "pero deja programado el siguiente intento");
   console.log("ok");
 })().catch(e => { console.error(e); process.exit(1); });
