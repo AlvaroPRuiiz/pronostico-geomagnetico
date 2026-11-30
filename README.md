@@ -544,11 +544,11 @@ igualdad bit a bit entre entornos distintos.
   comparar su sha256 con el publicado (metadatos JSON). Si difiere, ese
   despliegue no es el artefacto medido: toca repetir la evaluación de
   validación y publicar la nueva medida antes de presentarlo como tal.
-- **Alternativa exacta.** Los artefactos pesan unos 0,7 MB cada uno. Subirlos
-  al repo (o a un almacenamiento referenciado por hash) elimina la
-  recompilación y hace el despliegue idéntico al medido por construcción; la
-  verificación de arranque (hash antes de deserializar) rechaza cualquier byte
-  distinto.
+- **Política de artefactos.** Los artefactos entrenados no se suben al repo
+  (restricción vigente del proyecto): el build los regenera desde los datos
+  fuente con hash conocido y se aplica la verificación anterior. La igualdad
+  bit a bit se comprobó en el mismo entorno (mismo Python y librerías); entre
+  entornos distintos no se asume, se verifica.
 
 Criterio de la auditoría final: el sha256 que expone `/api/modelos` del
 despliegue debe coincidir con el de los artefactos medidos, o documentarse la
