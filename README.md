@@ -525,6 +525,35 @@ búsqueda de hiperparámetros con validación temporal (en curso); evaluación d
 horizontes más cortos para ganar antelación útil; y un periodo de prueba futuro
 que no haya intervenido en ninguna selección.
 
+#### Contrato de reproducción en el despliegue
+
+El artefacto medido y el desplegado deben ser el mismo, y eso hay que
+demostrarlo, no suponerlo. Fijar `OMP_NUM_THREADS=2` no garantiza por sí solo
+igualdad bit a bit entre entornos distintos.
+
+- **Versiones.** Las librerías del modelo van fijadas en `requirements.txt`
+  (pandas 3.1.1, scikit-learn 1.9.1, joblib 1.6.0) y los scripts fijan
+  `OMP_NUM_THREADS=2`. La versión de Python del build no está fijada en el
+  repo: queda pendiente fijarla (por ejemplo `PYTHON_VERSION` en Render).
+- **Datos fuente.** GFZ `Kp_def2000.wdc`–`Kp_def2026.wdc` y OMNI
+  `omni2_2000.dat`–`omni2_2026.dat`, con sus sha256 en
+  `data/processed/experimento/auditoria.json` y en `evaluacion.json`. GFZ
+  revisa su archivo: una descarga posterior puede diferir y el artefacto
+  regenerado ya no sería el medido.
+- **Verificación del build.** Si el build regenera los artefactos, hay que
+  comparar su sha256 con el publicado (metadatos JSON). Si difiere, ese
+  despliegue no es el artefacto medido: toca repetir la evaluación de
+  validación y publicar la nueva medida antes de presentarlo como tal.
+- **Alternativa exacta.** Los artefactos pesan unos 0,7 MB cada uno. Subirlos
+  al repo (o a un almacenamiento referenciado por hash) elimina la
+  recompilación y hace el despliegue idéntico al medido por construcción; la
+  verificación de arranque (hash antes de deserializar) rechaza cualquier byte
+  distinto.
+
+Criterio de la auditoría final: el sha256 que expone `/api/modelos` del
+despliegue debe coincidir con el de los artefactos medidos, o documentarse la
+nueva medición.
+
 #### Operación del selector
 
 La web consulta `/api/modelos` y deshabilita cada opción cuyo artefacto no esté
