@@ -143,3 +143,38 @@ def test_kp_observado_endpoint(tmp_path):
         assert cliente.get("/api/kp-observado?desde=2026-11-22&dias=99").status_code == 422
         assert cliente.get("/api/kp-observado?desde=1900-01-01").status_code == 422
         assert cliente.get("/api/kp-observado").status_code == 422
+
+
+def test_emision_automatica_tras_cada_cierre_de_bloque(tmp_path, monkeypatch):
+    import asyncio
+    import time
+
+    from src.pronostico_geomagnetico import web
+
+    reloj = {"ahora": pd.Timestamp("2026-11-30T11:59:00Z")}
+    esperas, estados = [], ["sin_pronostico", "emitido", "emitido"]
+    dormir_real = asyncio.sleep
+
+    async def dormir(segundos):
+        esperas.append(segundos)
+        reloj["ahora"] += pd.Timedelta(seconds=segundos)
+        await dormir_real(0.01)
+
+    def falso_emitir(modelo, descargar, ahora):
+        estado = estados.pop(0) if estados else "emitido"
+        return {"estado": estado, "objetivo_inicio": "2026-11-30T15:00:00Z"}
+
+    monkeypatch.setattr(web.asyncio, "sleep", dormir)
+    monkeypatch.setattr(web, "emitir_kp", falso_emitir)
+    monkeypatch.setattr(web, "guardar_auditoria", lambda carpeta, datos: "id")
+    monkeypatch.setenv("KP_EMISION_AUTO", "1")
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
+                    reloj=lambda: reloj["ahora"])
+    with TestClient(app):
+        for _ in range(100):
+            if len(esperas) >= 3:
+                break
+            time.sleep(0.05)
+    assert esperas[0] == 150  # 11:59:00 -> 12:01:30, 90 s después del cierre de las 12:00
+    assert esperas[1] == 120  # primer intento sin datos de GFZ: reintento a los 2 min
+    assert esperas[2] == 10680  # emite a las 12:03:30 y espera al cierre de las 15:00 más 90 s

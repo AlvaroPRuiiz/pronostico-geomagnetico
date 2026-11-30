@@ -1,5 +1,6 @@
 """API y página del pronóstico geomagnético."""
 
+import asyncio
 import hashlib
 import io
 import json
@@ -107,11 +108,36 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             LOG.warning("Modelo %s no disponible: %s", metodo, error)
             return None, info
 
+    def emitir():
+        resultado = emitir_kp(app.state.operativo, descargar, reloj) | {"modelo": app.state.info_operativo}
+        if resultado["estado"] == "emitido":
+            resultado["auditoria_id"] = guardar_auditoria(carpeta_auditoria / "directo", resultado)
+        LOG.info("Directo %s: %s", resultado["objetivo_inicio"],
+                 resultado.get("motivo", resultado["estado"]))
+        return resultado
+
+    async def ciclo_automatico():
+        """Con KP_EMISION_AUTO=1 emite sola 90 s después de cada cierre de bloque de 3 h UTC.
+        GFZ tarda en publicar: si no hay datos reintenta cada 2 min, hasta 5 veces."""
+        while True:
+            cierre = reloj().ceil("3h") if reloj() != reloj().floor("3h") else reloj() + BLOQUE
+            await asyncio.sleep(max(0, (cierre + pd.Timedelta(seconds=90) - reloj()).total_seconds()))
+            for _ in range(6):
+                try:
+                    if (await asyncio.to_thread(emitir))["estado"] == "emitido":
+                        break
+                except Exception as error:  # el ciclo no debe morir por un fallo puntual
+                    LOG.error("Emisión automática fallida: %s", error)
+                await asyncio.sleep(120)
+
     @asynccontextmanager
     async def iniciar(app):
         app.state.modelo, app.state.info = cargar(ruta_modelo, ENTRADAS_MODELO, "OMNI2 histórico")
         app.state.operativo, app.state.info_operativo = cargar(ruta_operativo, COLUMNAS_KP, METODO_KP)
+        tarea = asyncio.create_task(ciclo_automatico()) if os.getenv("KP_EMISION_AUTO") == "1" else None
         yield
+        if tarea:
+            tarea.cancel()
 
     app = FastAPI(title="Pronóstico geomagnético", lifespan=iniciar)
     app.mount("/assets", StaticFiles(directory=Path(__file__).with_name("web_assets")), name="assets")
@@ -128,16 +154,11 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
 
     @app.post("/api/pronostico")
     def pronostico():
-        resultado = emitir_kp(app.state.operativo, descargar, reloj) | {"modelo": app.state.info_operativo}
-        if resultado["estado"] == "emitido":
-            try:
-                resultado["auditoria_id"] = guardar_auditoria(carpeta_auditoria / "directo", resultado)
-            except OSError as error:
-                LOG.error("No se pudo guardar la emisión: %s", error)
-                raise HTTPException(503, "No se pudo registrar el pronóstico.") from error
-        LOG.info("Directo %s: %s", resultado["objetivo_inicio"],
-                 resultado.get("motivo", resultado["estado"]))
-        return resultado
+        try:
+            return emitir()
+        except OSError as error:
+            LOG.error("No se pudo guardar la emisión: %s", error)
+            raise HTTPException(503, "No se pudo registrar el pronóstico.") from error
 
     @app.get("/api/viento")
     def viento():
