@@ -69,7 +69,10 @@ def test_web_historico_modelo_real_y_auditoria(historico):
     ruta, raw, auditoria, modelo, X = historico
     app = crear_app(ruta, raw, auditoria, reloj=lambda: AHORA)
     with TestClient(app) as cliente:
-        assert 'id="historico' not in cliente.get("/").text
+        pagina = cliente.get("/").text
+        for seccion in ('id="directo"', 'id="observado"', 'id="evaluacion"'):
+            assert seccion in pagina
+        assert 'id="historico' not in pagina and "Reproducción del Proyecto II" not in pagina
         assert "/api/historico" not in cliente.get("/assets/monitor.js").text
         salud = cliente.get("/health").json()
         assert salud["estado"] == "ok"
