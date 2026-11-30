@@ -117,7 +117,7 @@ $env:OMP_NUM_THREADS = '2'
 .\.venv\Scripts\python.exe -m uvicorn src.pronostico_geomagnetico.web:crear_app --factory --host 127.0.0.1 --port 8013
 ```
 
-En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. El servidor carga ambos Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. La entrega es local al no existir un destino autorizado.
+En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. El servidor carga ambos Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. El arranque anterior sirve para desarrollo local; el despliegue gratuito se describe en [Operación y despliegue](#operación-y-despliegue).
 
 ### Arquitectura
 
@@ -133,8 +133,8 @@ flowchart LR
     Obs --> Directo
     NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
     NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
-    II --> Web["Monitor Kp · directo, observado y evaluación"]
-    Directo --> Web
+    II --> APIII["API histórica · sin pantalla propia"]
+    Directo --> Web["Monitor Kp · directo, observado y evaluación"]
     Resultados --> Web
     Datos --> Web
 ```
@@ -208,6 +208,92 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | 5:25–6:00 | Mostrar `/health`, los checks de la PR y el empaquetado local. |
 
 
-## Actualización automática
+### Operación y despliegue
 
-La página calcula sola al abrirse y 90 s después de cada cierre de bloque UTC. Con `KP_EMISION_AUTO=1` el servidor también emite sin pestaña abierta (un solo proceso de uvicorn); si ambos emiten en el mismo bloque, el seguimiento cuenta la primera emisión. Los endpoints `POST /api/pronostico` y `/api/pronosticos/{id}/observacion` no tienen autenticación: cualquiera con la URL puede provocar una consulta a GFZ y registrar una emisión.
+Configuración del 30 de noviembre de 2026. La web está en
+[Monitor Kp en Render](https://pronostico-geomagnetico.onrender.com).
+Se usan Render Free, UptimeRobot Free y cron-job.org, sin tarjeta ni planes de
+pago. Es un despliegue académico, no un servicio con disponibilidad garantizada.
+
+#### Emisión automática
+
+| Componente | Decisión y motivo |
+| --- | --- |
+| Servidor (`web.py`) | `KP_EMISION_AUTO=1` inicia una tarea de fondo al arrancar FastAPI. Espera al siguiente cierre de bloque UTC de tres horas y añade 90 s para dar margen a la publicación de GFZ. Llama a la misma función `emitir()` que `POST /api/pronostico`, con las mismas validaciones y registro. No necesita una pestaña abierta. Sin esa variable no arranca la tarea. |
+| Reintentos del servidor | Ante datos aún no disponibles o un fallo puntual, espera 2 min entre intentos, con un máximo de 5 reintentos (6 intentos en total). Después vuelve al siguiente cierre. Un fallo no detiene el ciclo. Si el proceso se reinicia, espera al siguiente cierre; no recupera emisiones omitidas. |
+| Navegador (`web_assets/monitor.js`) | Calcula al abrir la página y programa otra consulta 90 s después del siguiente cierre UTC. Si falla, reintenta cada 2 min hasta 5 veces y luego vuelve al ciclo normal. Al volver a una pestaña visible, comprueba si ya empezó el bloque mostrado y actualiza. Si hay una consulta en curso, una llamada automática se reprograma en lugar de cortar el ciclo. Los temporizadores del navegador pueden retrasarse en segundo plano; por eso la emisión sin pestaña depende del servidor. |
+| Un solo proceso | Uvicorn se ejecuta sin `--workers`: cada proceso lanzaría su propia tarea automática. No se despliega un trabajador separado. |
+| Emisiones repetidas | El servidor, una visita o el botón manual pueden emitir para el mismo objetivo. Se guardan registros separados; el seguimiento cuenta la primera emisión de cada bloque para la versión del modelo cargada. El ping no provoca inferencia. |
+
+Los cierres son 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00 y 21:00 UTC.
+Por ejemplo, tras el cierre de las 21:00 UTC, el primer intento es a las
+21:01:30 UTC y pronostica 00:00–03:00 UTC del día siguiente, de acuerdo con el
+contrato temporal: se elige el siguiente bloque completo, no el que ya empezó.
+No se garantiza emitir exactamente a esa hora si GFZ o el servicio fallan.
+
+#### Ping de mantenimiento
+
+Render Free duerme la aplicación tras 15 min sin tráfico entrante. Una tarea
+interna no basta para evitarlo. Los dos servicios externos hacen peticiones
+HTTP GET a `/health`, no al endpoint que calcula pronósticos.
+
+| Servicio | Configuración y motivo |
+| --- | --- |
+| UptimeRobot Free | Monitor HTTP/S cada 5 min. Es el intervalo del plan gratuito y deja margen respecto a los 15 min de inactividad. |
+| cron-job.org | Respaldo cada 10 min (`*/10 * * * *`, zona `Europe/Madrid`), habilitado y sin caducidad. Queda por debajo de los 15 min sin repetir la frecuencia del monitor principal. Timeout de 30 s. |
+
+Un intervalo de 12 min también sería menor que 15, pero dejaría solo 3 min de
+margen ante retrasos. Se mantienen 5 y 10 min para disponer de más margen y de
+un segundo proveedor. Esto reduce el riesgo de sueño por inactividad; no evita
+reinicios de Render ni garantiza disponibilidad si los monitores se retrasan o
+fallan. Un arranque en frío puede tardar cerca de un minuto, más que el timeout
+de cron-job.org. Este puede deshabilitar trabajos tras más de 25 fallos seguidos.
+
+`/health` informa de la carga de ambos modelos, pero no consulta GFZ ni demuestra
+que se haya emitido un pronóstico nuevo. Para comprobar el ciclo automático hay
+que consultar `GET /api/seguimiento?dias=1` después del cierre y revisar la hora
+de emisión, sin abrir la página ni llamar a `POST /api/pronostico` durante la prueba.
+
+#### Límites y mantenimiento
+
+| Decisión | Consecuencia |
+| --- | --- |
+| Render Free, un servicio | El workspace comparte 750 h gratis por mes natural. Un servicio activo los 31 días consume 744 h, por lo que cabe si no hay otros servicios consumiendo ese cupo. Si se agota, se suspenden los servicios gratuitos hasta el mes siguiente. |
+| Sin tarjeta | No se añade método de pago ni se contratan planes o extras. Al agotar el ancho de banda incluido, Render suspende los servicios gratuitos; al agotar minutos de compilación, bloquea nuevos builds y conserva la versión activa. Las condiciones y cuotas deben revisarse si cambia la configuración. |
+| Disco efímero | El registro de emisiones y observaciones en `data/processed/predicciones` se pierde en cada reinicio, despliegue o apagado. Los pings no lo hacen persistente. No se ha añadido una base de datos externa ni un disco de pago. |
+| Endpoints sin autenticación | Cualquiera con la URL puede solicitar inferencia y registrar una emisión mediante `POST /api/pronostico`, o incorporar una observación mediante `POST /api/pronosticos/{id}/observacion`. No hay control de acceso ni garantía frente a abuso; es una limitación aceptada para esta demo, no un diseño para producción. |
+| Despliegue manual | La instancia actual usa la rama `feature/proyecto-iii-forecast`. Si un push no inicia un despliegue, usar **Manual Deploy > Deploy latest commit** y comprobar el commit que queda activo. No se debe suponer que un push actualiza la web sin verificarlo en Render. |
+
+El comando de arranque de Render es:
+
+```bash
+uvicorn src.pronostico_geomagnetico.web:crear_app --factory --host 0.0.0.0 --port $PORT
+```
+
+El pipeline de tests de [Tests y CI](#tests-y-ci) es independiente del despliegue:
+corre en pushes a `main` y en pull requests, no en cada push a la rama de la
+instancia. Antes de desplegar se ejecutan las pruebas Python y
+`node tests/js/auto_actualizacion.test.js` (este test JS aún no está en Actions).
+Después del despliegue se comprueban `/health`, Directo, Observado, Evaluación
+y una emisión del servidor tras el siguiente cierre, sin pestaña abierta.
+Para un cambio solo de documentación no hace falta reiniciar la aplicación ni
+borrar su registro efímero.
+
+#### Interfaz y alcance
+
+- **Reloj:** la cabecera de escritorio muestra Madrid y UTC. Madrid usa
+  `Intl.DateTimeFormat` con `Europe/Madrid`, por lo que aplica el cambio de hora
+  sin fijar un desfase. En móvil el reloj permanece oculto por espacio. Los
+  objetivos, entradas y cierres del modelo siguen en UTC; el reloj no cambia
+  el contrato temporal.
+- **Proyecto II:** se retiró la pantalla de reproducción histórica para centrar
+  la web en Directo, Observado y Evaluación. No se eliminaron el modelo OMNI2,
+  sus datos, sus pruebas ni `POST /api/historico`. La evaluación anterior y la
+  explicación del proyecto se conservan. El diagrama de arquitectura distingue
+  esa API de la interfaz actual.
+
+Fuentes de condiciones, consultadas el 30 de noviembre de 2026:
+[Render Free](https://render.com/docs/free),
+[UptimeRobot Free](https://uptimerobot.com/pricing/) y
+[cron-job.org FAQ](https://cron-job.org/en/faq/).
+Las cuentas y los paneles privados no forman parte del repositorio.
