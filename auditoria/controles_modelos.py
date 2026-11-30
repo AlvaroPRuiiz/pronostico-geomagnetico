@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import json, sys
 import numpy as np, pandas as pd
@@ -5,11 +6,19 @@ import numpy as np, pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.pronostico_geomagnetico.evaluacion import leer_wdc
 
-r = json.load(open("data/processed/experimento/auditoria.json"))["resultados"]
+RAIZ = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description="Controles estadísticos del sistema mixto Kp+viento.")
+parser.add_argument("--datos", type=Path, default=RAIZ / "data/processed/experimento",
+                    help="Carpeta con auditoria.json y predicciones_<año>.csv")
+parser.add_argument("--raw", type=Path, default=RAIZ / "data/raw",
+                    help="Carpeta con Kp_def<año>.wdc")
+args = parser.parse_args()
+
+r = json.load(open(args.datos / "auditoria.json"))["resultados"]
 allrows = []
 for anio, v in r.items():
     d = pd.read_csv(
-        f"data/processed/experimento/predicciones_{anio}.csv",
+        args.datos / f"predicciones_{anio}.csv",
         index_col=0,
         parse_dates=True,
     )
@@ -85,11 +94,11 @@ for n in ("viento_regresion", "kp_ampliado"):
     )
 print("COBERTURA completa vs disponibleKp mismo periodo hasta oct26")
 for anio in range(2019, 2027):
-    kp = leer_wdc(Path(f"data/raw/Kp_def{anio}.wdc").read_text(), anio)
+    kp = leer_wdc((args.raw / f"Kp_def{anio}.wdc").read_text(), anio)
     if anio == 2026:
         kp = kp.loc[:"2026-10-31"]
     # Inputs Kp need previous year's lag week too.
-    previo = leer_wdc(Path(f"data/raw/Kp_def{anio-1}.wdc").read_text(), anio - 1)
+    previo = leer_wdc((args.raw / f"Kp_def{anio-1}.wdc").read_text(), anio - 1)
     total = pd.concat([previo, kp])
     lags = [6, 9, 12, 15, 18, 21, 24, 36, 168]
     valido = kp.notna()
@@ -113,5 +122,5 @@ for anio in range(2019, 2027):
     )
 print("CABECERA2026")
 print(
-    "\n".join(Path("/tmp/repo/data/raw/Kp_def2026.wdc").read_text().splitlines()[:20])
+    "\n".join((args.raw / "Kp_def2026.wdc").read_text().splitlines()[:20])
 )

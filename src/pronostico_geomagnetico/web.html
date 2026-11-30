@@ -29,7 +29,7 @@
       <label class="model-choice" for="modelo-elegido">Modelo
         <select id="modelo-elegido">
           <option value="gradient_boosting">Gradient boosting (clase)</option>
-          <option value="kp_viento_solar">Kp + viento solar (mixto experimental)</option>
+          <option value="kp_viento_solar">Kp + viento (experimental)</option>
         </select>
       </label>
       <div class="mast-side">
@@ -123,8 +123,9 @@
             <dl class="facts">
               <div><dt>Fuente</dt><dd id="fuente">GFZ Potsdam · observatorios terrestres</dd></div>
               <div><dt>Ventana de entrada</dt><dd id="ventana">—</dd></div>
+              <div id="fila-viento" hidden><dt>Ventana de viento</dt><dd id="ventana-viento">—</dd></div>
               <div><dt>Recepción en la app</dt><dd id="recepcion">—</dd></div>
-              <div><dt>Desde el último cierre disponible</dt><dd id="edad">—</dd></div>
+              <div id="fila-edad"><dt>Desde el último cierre disponible</dt><dd id="edad">—</dd></div>
             </dl>
             <details id="mediciones" hidden><summary>Ver valores usados</summary><ul id="lista-mediciones"></ul></details>
           </article>
