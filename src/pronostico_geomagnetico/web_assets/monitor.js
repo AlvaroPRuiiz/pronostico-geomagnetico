@@ -240,7 +240,7 @@ function mostrarDirecto(r) {
       marcador.hidden = true;
       marcador.parentElement.style.setProperty("--kp-position", "0%");
       el("mensaje-pronostico").dataset.estado = "aviso";
-      texto("mensaje-pronostico", "El intervalo mostrado ya empezó. Actualiza para calcular el próximo.");
+      texto("mensaje-pronostico", "El intervalo mostrado ya empezó. Se calculará el próximo en cuanto GFZ publique el bloque cerrado.");
     }, Math.max(0, Date.parse(r.objetivo_inicio) - Date.now()));
   }
   el("mediciones").hidden = !valido;
@@ -336,16 +336,45 @@ async function actualizarSeguimiento() {
   return r;
 }
 
-el("actualizar").onclick = () => accion(el("actualizar"), "mensaje-pronostico", async () => {
-  badge("estado-pronostico", "Consultando GFZ", "aviso");
-  try {
-    mostrarDirecto(await api("/api/pronostico", "POST"));
-  } catch (error) {
-    badge("estado-pronostico", "Error de consulta", "aviso");
-    throw error;
-  }
-  await actualizarSeguimiento().catch(error => texto("resumen-operativo", error.message));
+const BLOQUE_MS = 3 * 3600 * 1000, ESPERA_GFZ_MS = 90 * 1000, REINTENTO_MS = 120 * 1000, MAX_REINTENTOS = 5;
+let automatico, fallos = 0, objetivoMostrado = 0;
+
+/* Al cerrar cada bloque UTC de 3 h se calcula solo el pronóstico del siguiente.
+   GFZ tarda unos minutos en publicar, así que se espera 90 s y, si aún no hay
+   datos, se reintenta cada 2 min hasta 5 veces. */
+function programarAutomatico(espera) {
+  clearTimeout(automatico);
+  const cierre = Math.ceil((Date.now() + 1) / BLOQUE_MS) * BLOQUE_MS;
+  automatico = setTimeout(() => pronosticar(true), espera ?? cierre + ESPERA_GFZ_MS - Date.now());
+}
+
+async function pronosticar(auto = false) {
+  const boton = el("actualizar");
+  if (boton.disabled) return;
+  await accion(boton, "mensaje-pronostico", async () => {
+    badge("estado-pronostico", "Consultando GFZ", "aviso");
+    try {
+      const r = await api("/api/pronostico", "POST");
+      mostrarDirecto(r);
+      objetivoMostrado = r.estado === "emitido" ? Date.parse(r.objetivo_inicio) : 0;
+      fallos = r.estado === "emitido" ? 0 : fallos + 1;
+    } catch (error) {
+      fallos += 1;
+      badge("estado-pronostico", "Error de consulta", "aviso");
+      throw error;
+    }
+    await actualizarSeguimiento().catch(error => texto("resumen-operativo", error.message));
+  });
+  if (auto && fallos > 0 && fallos <= MAX_REINTENTOS) programarAutomatico(REINTENTO_MS);
+  else { fallos = 0; programarAutomatico(); }
+}
+
+el("actualizar").onclick = () => { fallos = 0; pronosticar(); };
+/* Al abrir la página, o al volver a ella tras suspender el equipo, se pone al día. */
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() >= objetivoMostrado) pronosticar(true);
 });
+pronosticar(true);
 el("ultimo").onclick = () => accion(el("ultimo"), "obs-ultimo", async () =>
   texto("obs-ultimo", estadoObservacion(await api("/api/observacion"))));
 el("rango-operativo").onchange = () => actualizarSeguimiento().catch(error => texto("resumen-operativo", error.message));
