@@ -206,3 +206,8 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | 2:00–3:00 | Consultar el último Kp cerrado y mostrar la acción para incorporar observaciones de bloques emitidos, si ya cerraron. Explicar persistencia, revisiones y número real de pares. |
 | 3:00–5:25 | Abrir **Evaluación GFZ 2026**, recorrer la serie y la dispersión, y comparar MAE global y detección de tormentas. Distinguir el archivo revisado de la evaluación operativa. |
 | 5:25–6:00 | Mostrar `/health`, los checks de la PR y el empaquetado local. |
+
+
+## Actualización automática
+
+La página calcula sola al abrirse y 90 s después de cada cierre de bloque UTC. Con `KP_EMISION_AUTO=1` el servidor también emite sin pestaña abierta (un solo proceso de uvicorn); si ambos emiten en el mismo bloque, el seguimiento cuenta la primera emisión. Los endpoints `POST /api/pronostico` y `/api/pronosticos/{id}/observacion` no tienen autenticación: cualquiera con la URL puede provocar una consulta a GFZ y registrar una emisión.

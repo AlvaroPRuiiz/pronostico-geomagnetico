@@ -118,7 +118,9 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
 
     async def ciclo_automatico():
         """Con KP_EMISION_AUTO=1 emite sola 90 s después de cada cierre de bloque de 3 h UTC.
-        GFZ tarda en publicar: si no hay datos reintenta cada 2 min, hasta 5 veces."""
+        GFZ tarda en publicar: si no hay datos reintenta cada 2 min, hasta 5 reintentos (6 intentos en total).
+        Si una pestaña abierta también emite en el mismo bloque, el seguimiento cuenta solo la primera emisión
+        de cada bloque (registros.seguimiento)."""
         while True:
             cierre = reloj().ceil("3h") if reloj() != reloj().floor("3h") else reloj() + BLOQUE
             await asyncio.sleep(max(0, (cierre + pd.Timedelta(seconds=90) - reloj()).total_seconds()))

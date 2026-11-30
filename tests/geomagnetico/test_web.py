@@ -178,3 +178,18 @@ def test_emision_automatica_tras_cada_cierre_de_bloque(tmp_path, monkeypatch):
     assert esperas[0] == 150  # 11:59:00 -> 12:01:30, 90 s después del cierre de las 12:00
     assert esperas[1] == 120  # primer intento sin datos de GFZ: reintento a los 2 min
     assert esperas[2] == 10680  # emite a las 12:03:30 y espera al cierre de las 15:00 más 90 s
+
+
+def test_seguimiento_cuenta_solo_la_primera_emision_de_cada_bloque(tmp_path):
+    from src.pronostico_geomagnetico.registros import guardar_auditoria, seguimiento
+
+    def emision(hora, kp):
+        return {"modelo": {"version": "v"}, "objetivo_inicio": "2026-11-30T15:00:00+00:00",
+                "objetivo_fin": "2026-11-30T18:00:00+00:00", "emision": f"2026-11-30T{hora}+00:00",
+                "kp_previsto": kp, "kp_persistencia": 2.0}
+
+    guardar_auditoria(tmp_path / "directo", emision("14:00:00", 3.0))  # servidor
+    guardar_auditoria(tmp_path / "directo", emision("14:05:00", 5.0))  # pestaña abierta
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
+    assert r["emisiones"] == 2 and len(r["serie"]) == 1
+    assert r["serie"][0]["kp_previsto"] == 3.0
