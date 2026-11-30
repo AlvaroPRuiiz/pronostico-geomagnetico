@@ -382,39 +382,6 @@ el("form-evaluacion").onsubmit = evento => {
   accion(evento.currentTarget.querySelector("button"), "estado-evaluacion", periodoInforme);
 };
 
-let historico = [];
-el("historico-form").onsubmit = evento => {
-  evento.preventDefault();
-  accion(evento.currentTarget.querySelector("button"), "estado-historico", async () => {
-    el("resultado-omni").hidden = true;
-    texto("contraste", "");
-    const r = await api("/api/historico?dia=" + el("dia-omni").value, "POST");
-    if (r.estado !== "reproducido") {
-      texto("estado-historico", motivos[r.motivo] || "Reproducción no disponible.");
-      return;
-    }
-    historico = r.serie;
-    const predichos = historico.filter(b => b.kp_previsto != null);
-    texto("estado-historico", r.fuente + " · " + predichos.length + "/" + historico.length + " bloques calculados.");
-    texto("ia", "Respuesta de IA simulada · " + r.ia.texto);
-    const cuerpo = el("tabla-omni");
-    cuerpo.replaceChildren();
-    for (const b of historico) filaTabla(cuerpo, [intervalo(b.objetivo_inicio, b.objetivo_fin), numero(b.kp_previsto), numero(b.kp_observado)]);
-    el("bloque-omni").replaceChildren(...predichos.map(b =>
-      new Option(intervalo(b.objetivo_inicio, b.objetivo_fin), b.objetivo_inicio)));
-    el("resultado-omni").hidden = false;
-    grafica("grafica-omni", historico, [SERIES[1], SERIES[2]]);
-  });
-};
-el("contrastar").onclick = () => accion(el("contrastar"), "contraste", async () => {
-  const b = el("bloque-omni").value;
-  const p = historico.find(r => r.objetivo_inicio === b).kp_previsto;
-  const r = await api("/api/observacion?bloque=" + encodeURIComponent(b));
-  if (el("bloque-omni").value !== b || el("resultado-omni").hidden) return;
-  texto("contraste", estadoObservacion(r) + (r.kp_observado == null ? "" :
-    " · error absoluto " + numero(Math.abs(p - r.kp_observado))));
-});
-
 el("form-observado").onsubmit = evento => {
   evento.preventDefault();
   accion(evento.currentTarget.querySelector("button"), "estado-observado", async () => {
@@ -491,12 +458,12 @@ api("/api/evaluacion").then(r => {
 /* Los input type=date usan el formato regional del navegador; el texto
    plano junto a cada control muestra la fecha ISO seleccionada real. */
 function fechasIso() {
-  for (const id of ["fecha-eval", "dia-omni", "fecha-obs"]) {
+  for (const id of ["fecha-eval", "fecha-obs"]) {
     const c = document.getElementById(id), s = document.getElementById(id + "-iso");
     if (c && s) s.textContent = c.value ? "Fecha seleccionada: " + c.value : "";
   }
 }
-for (const id of ["fecha-obs", "fecha-eval", "dia-omni"]) {
+for (const id of ["fecha-obs", "fecha-eval"]) {
   const c = document.getElementById(id);
   if (c) { c.addEventListener("input", fechasIso); c.addEventListener("change", fechasIso); }
 }

@@ -69,8 +69,8 @@ def test_web_historico_modelo_real_y_auditoria(historico):
     ruta, raw, auditoria, modelo, X = historico
     app = crear_app(ruta, raw, auditoria, reloj=lambda: AHORA)
     with TestClient(app) as cliente:
-        assert 'id="historico-form"' in cliente.get("/").text
-        assert 'api("/api/historico?dia="' in cliente.get("/assets/monitor.js").text
+        assert 'id="historico' not in cliente.get("/").text
+        assert "/api/historico" not in cliente.get("/assets/monitor.js").text
         salud = cliente.get("/health").json()
         assert salud["estado"] == "ok"
         respuesta = cliente.post(f"/api/historico?dia={DIA}")
