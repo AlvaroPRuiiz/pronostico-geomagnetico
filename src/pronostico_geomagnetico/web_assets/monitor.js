@@ -475,10 +475,12 @@ api("/api/evaluacion").then(r => {
 (function relojUtc() {
   const nodoReloj = document.getElementById("reloj-utc");
   if (!nodoReloj) return;
+  const horaMadrid = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit",
+    minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   const poner = () => {
     const ahora = new Date();
     nodoReloj.dateTime = ahora.toISOString();
-    nodoReloj.textContent = ahora.toISOString().slice(11, 19) + " UTC";
+    nodoReloj.textContent = horaMadrid.format(ahora) + " Madrid · " + ahora.toISOString().slice(11, 19) + " UTC";
   };
   poner();
   setInterval(poner, 1000);
