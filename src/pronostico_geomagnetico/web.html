@@ -26,6 +26,12 @@
       <nav aria-label="Secciones">
         <a href="#directo">Directo</a><a href="#observado">Observado</a><a href="#evaluacion">Evaluación</a>
       </nav>
+      <label class="model-choice" for="modelo-elegido">Modelo
+        <select id="modelo-elegido">
+          <option value="gradient_boosting">Gradient boosting (clase)</option>
+          <option value="kp_viento_solar">Kp + viento solar (mixto experimental)</option>
+        </select>
+      </label>
       <div class="mast-side">
         <time id="reloj-utc" class="utc-clock" datetime="">--:--:-- Madrid · --:--:-- UTC</time>
         <span id="salud" class="badge" role="status">Comprobando servicio</span>
@@ -39,6 +45,7 @@
         <p class="eyebrow">Boletín geomagnético</p>
         <h1 id="titulo">Vigilancia geomagnética</h1>
         <p class="lede">Estimación del índice planetario Kp para el próximo bloque completo de tres horas UTC, con seguimiento de cada emisión frente a la observación de GFZ. Se actualiza sola al cerrar cada bloque.</p>
+        <p id="nota-modelo" class="model-note" role="status">Modelo de clase: tres Kp pasados. El seguimiento corresponde al modelo elegido.</p>
         <button id="actualizar" class="primary" type="button">Actualizar y pronosticar</button>
       </div>
 
@@ -96,7 +103,7 @@
             <span style="--tick:3">3</span><span style="--tick:4">4</span><span style="--tick:5" class="threshold-label">5<small>Tormenta</small></span>
             <span style="--tick:6">6</span><span style="--tick:7">7</span><span style="--tick:8">8</span><span style="--tick:9">9</span>
           </div>
-          <div class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
+          <div id="diagrama-ventana" class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
             <div class="window-label">Bloques de entrada</div>
             <div class="window-label">Bloque abierto</div>
             <div class="window-label">Objetivo</div>
@@ -104,7 +111,7 @@
             <div class="window-open">Excluido</div>
             <div class="window-target">B a B+3 h</div>
           </div>
-          <p class="diagram-note">B es el inicio del próximo bloque UTC completo.</p>
+          <p id="nota-ventana" class="diagram-note">B es el inicio del próximo bloque UTC completo.</p>
         </article>
 
         <div class="side-stack">
