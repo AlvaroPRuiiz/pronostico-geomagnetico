@@ -49,7 +49,6 @@ nav a::after { position: absolute; content: ""; bottom: .24rem; left: 0; right: 
 body:not(:has(main section:target)) nav a[href="#directo"]::after,
 body:has(#directo:target) nav a[href="#directo"]::after,
 body:has(#evaluacion:target) nav a[href="#evaluacion"]::after,
-body:has(#historico:target) nav a[href="#historico"]::after,
 nav a:hover::after { transform: scaleX(1) }
 .mast-side { display: flex; align-items: center; gap: 1.3rem }
 .utc-clock { font-family: var(--mono); font-size: .98rem; color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; border-inline: 1px solid var(--line-strong); padding-inline: 1.4rem }

@@ -101,7 +101,7 @@ Los datos horarios de NASA OMNI están identificados como CC0 1.0 en su
 
 ## Proyecto III: aplicación de pronóstico geomagnético
 
-**Monitor Kp** calcula el Kp del próximo bloque UTC completo a partir de tres índices Kp de GFZ ya disponibles. Mantiene la reproducción del Proyecto II con OMNI2 y muestra una evaluación retrospectiva con sus referencias. Kp caracteriza la perturbación geomagnética a escala planetaria. Aporta contexto para vigilar comunicaciones HF, navegación GNSS y operaciones espaciales. Evaluar un enlace, receptor o vehículo concreto requiere información adicional. [Enunciado](https://github.com/dmartincc/dsia-26-27/blob/main/proyectos/proyecto_iii/README.md) · [Plantilla E2E de clase](https://github.com/dmartincc/dsia-26-27/tree/main/4_desarrollo_end_to_end/plantilla_proyecto) · [Escalas NOAA](https://www.swpc.noaa.gov/noaa-scales-explanation).
+**Monitor Kp** calcula el Kp del próximo bloque UTC completo a partir de tres índices Kp de GFZ ya disponibles. Muestra una evaluación retrospectiva con sus referencias. Kp caracteriza la perturbación geomagnética a escala planetaria. Aporta contexto para vigilar comunicaciones HF, navegación GNSS y operaciones espaciales. Evaluar un enlace, receptor o vehículo concreto requiere información adicional. [Enunciado](https://github.com/dmartincc/dsia-26-27/blob/main/proyectos/proyecto_iii/README.md) · [Plantilla E2E de clase](https://github.com/dmartincc/dsia-26-27/tree/main/4_desarrollo_end_to_end/plantilla_proyecto) · [Escalas NOAA](https://www.swpc.noaa.gov/noaa-scales-explanation).
 
 ### Arranque local
 
@@ -133,7 +133,7 @@ flowchart LR
     Obs --> Directo
     NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
     NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
-    II --> Web["Monitor Kp · directo, evaluación y reproducción"]
+    II --> Web["Monitor Kp · directo, observado y evaluación"]
     Directo --> Web
     Resultados --> Web
     Datos --> Web
@@ -194,7 +194,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
-| `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II. |
+| `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los dos modelos. |
 
 ### Guion de seis minutos
@@ -205,5 +205,5 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | 0:45–2:00 | Pulsar **Actualizar y pronosticar**. Leer recepción, ventana, emisión, objetivo y anticipación. Abrir las tres entradas de GFZ. Ante un hueco de publicación, mostrar el motivo y usar el registro de la última emisión, si existe. |
 | 2:00–3:00 | Consultar el último Kp cerrado y mostrar la acción para incorporar observaciones de bloques emitidos, si ya cerraron. Explicar persistencia, revisiones y número real de pares. |
 | 3:00–4:30 | Abrir **Evaluación GFZ 2026**, recorrer la serie y la dispersión, y comparar MAE global y detección de tormentas. Distinguir el archivo revisado de la evaluación operativa. |
-| 4:30–5:25 | Reproducir el **2 de enero de 2025**, contrastar el primer bloque con GFZ y señalar el mock de IA. |
+| 4:30–5:25 | Consultar el Kp observado por GFZ de un día cerrado y contrastarlo con la emisión. |
 | 5:25–6:00 | Mostrar `/health`, los checks de la PR y el empaquetado local. |

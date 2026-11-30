@@ -24,7 +24,7 @@
         </svg><span class="brand-word">MONITOR Kp</span>
       </a>
       <nav aria-label="Secciones">
-        <a href="#directo">Directo</a><a href="#observado">Observado</a><a href="#evaluacion">Evaluación</a><a href="#historico">Histórico</a>
+        <a href="#directo">Directo</a><a href="#observado">Observado</a><a href="#evaluacion">Evaluación</a>
       </nav>
       <div class="mast-side">
         <time id="reloj-utc" class="utc-clock" datetime="">--:--:-- UTC</time>
@@ -198,26 +198,6 @@
         <div class="chart-block"><h3>Observado frente a previsto</h3><div class="legend"><span class="fit">Boosting</span><span class="ref">Predicción perfecta</span></div><div id="eval-dispersion" class="chart" data-grafica="dispersion"></div></div>
       </div>
       <div class="evaluation-metrics" id="metricas-eval"></div>
-    </section>
-
-    <section class="section" id="historico" aria-labelledby="hist-titulo">
-      <div class="section-head">
-        <h2 id="hist-titulo" class="section-title">Reproducción del Proyecto II</h2>
-        <p>Reejecuta el modelo original con el viento solar del archivo OMNI2. La fecha se refiere al bloque histórico, sin una emisión en tiempo real.</p>
-      </div>
-      <form id="historico-form" class="controls">
-        <div class="filters"><label for="dia-omni">Día UTC (el control usa el formato de tu navegador)</label><input type="date" id="dia-omni" value="2025-01-02" min="1963-01-01" required><span class="fecha-iso" id="dia-omni-iso"></span></div>
-        <button class="secondary" type="submit">Reproducir día</button>
-      </form>
-      <p id="estado-historico" class="notice" role="status"></p>
-      <div id="resultado-omni" hidden>
-        <div class="legend"><span class="fit">Previsto</span><span class="obs">Observado en OMNI2</span></div>
-        <div id="grafica-omni" class="chart" data-grafica="linea"></div>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla con desplazamiento horizontal"><table aria-label="Reproducción por bloque"><thead><tr><th scope="col">Bloque UTC</th><th scope="col">Previsto</th><th scope="col">Observado</th></tr></thead><tbody id="tabla-omni"></tbody></table><p class="scroll-hint" aria-hidden="true">Desliza o usa las flechas para ver todas las columnas</p></div>
-        <div class="controls"><div class="filters"><label for="bloque-omni">Bloque para contraste</label><select id="bloque-omni"></select></div>
-          <button id="contrastar" class="secondary" type="button">Consultar GFZ</button></div>
-        <p id="contraste" role="status"></p><p id="ia" class="muted"></p>
-      </div>
     </section>
 
     <section class="section scope" aria-labelledby="alcance">
