@@ -202,7 +202,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | Tiempo | Demo |
 | --- | --- |
 | 0:00–0:45 | Explicar Kp como índice planetario y su relevancia para telecomunicaciones, GNSS y operaciones espaciales. |
-| 0:45–2:00 | Pulsar **Actualizar y pronosticar**. Leer recepción, ventana, emisión, objetivo y anticipación. Abrir las tres entradas de GFZ. Ante un hueco de publicación, mostrar el motivo y usar el registro de la última emisión, si existe. |
+| 0:45–2:00 | La página calcula sola al abrirse y 90 s después de cada cierre de bloque UTC; el botón **Actualizar y pronosticar** fuerza una emisión. Leer recepción, ventana, emisión, objetivo y anticipación. Abrir las tres entradas de GFZ. Ante un hueco de publicación, mostrar el motivo y usar el registro de la última emisión, si existe. |
 | 2:00–3:00 | Consultar el último Kp cerrado y mostrar la acción para incorporar observaciones de bloques emitidos, si ya cerraron. Explicar persistencia, revisiones y número real de pares. |
 | 3:00–5:25 | Abrir **Evaluación GFZ 2026**, recorrer la serie y la dispersión, y comparar MAE global y detección de tormentas. Distinguir el archivo revisado de la evaluación operativa. |
 | 5:25–6:00 | Mostrar `/health`, los checks de la PR y el empaquetado local. |
