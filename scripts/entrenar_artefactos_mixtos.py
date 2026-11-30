@@ -9,13 +9,19 @@ documentado en el README: ajuste anterior a 2024, corte por F1 en validación
 cabe en el build del plan gratuito de Render (512 MB).
 
 Uso: python scripts/entrenar_artefactos_mixtos.py [--datos data/raw]
-     [--salida data/processed/experimento]
+     [--salida data/processed] [--reusar-descargas]
+
+La salida por defecto coincide con la ruta que espera web.py
+(KP_EVAL_DIR/modelo_tormentas.joblib), así que no hace falta definir
+KP_STORM_MODEL_PATH. Sin --reusar-descargas los datos se descargan de nuevo
+aunque ya existan, para no entrenar con archivos viejos sin avisar.
 """
 
 import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 import urllib.request
 
@@ -43,11 +49,21 @@ VAL_FIN = pd.Timestamp("2025-12-31", tz="UTC")  # excluye el último día por pr
 PARAMETROS = {"early_stopping": False, "random_state": 42, "max_iter": 200, "learning_rate": 0.08}
 
 
-def descargar(ruta, url):
+def descargar(ruta, url, reusar):
     if ruta.is_file():
-        return
+        if reusar:
+            print("Reutilizando (--reusar-descargas):", ruta, flush=True)
+            return
+        print("Ya existe y no se pidió reutilizar; se descarga de nuevo:", ruta, flush=True)
     print("Descargando", url, flush=True)
-    urllib.request.urlretrieve(url, ruta)
+    temporal = ruta.with_suffix(ruta.suffix + ".parcial")
+    try:
+        with urllib.request.urlopen(url, timeout=180) as respuesta, open(temporal, "wb") as salida:
+            shutil.copyfileobj(respuesta, salida)
+        temporal.replace(ruta)
+    except Exception as error:
+        temporal.unlink(missing_ok=True)
+        raise SystemExit(f"Descarga fallida ({url}): {error}. Reintenta el build; sin este dato no se entrena.")
 
 
 def corte_f1(etiquetas, previstos):
@@ -60,13 +76,15 @@ def corte_f1(etiquetas, previstos):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--datos", type=Path, default=Path("data/raw"))
-    parser.add_argument("--salida", type=Path, default=Path("data/processed/experimento"))
+    parser.add_argument("--salida", type=Path, default=Path("data/processed"))
+    parser.add_argument("--reusar-descargas", action="store_true",
+                        help="Reutiliza los datos ya descargados en vez de bajarlos de nuevo")
     args = parser.parse_args()
     args.datos.mkdir(parents=True, exist_ok=True)
     args.salida.mkdir(parents=True, exist_ok=True)
     for anio in ANIOS:
-        descargar(args.datos / f"Kp_def{anio}.wdc", GFZ_URL.format(anio=anio))
-        descargar(args.datos / f"omni2_{anio}.dat", OMNI_URL.format(anio=anio))
+        descargar(args.datos / f"Kp_def{anio}.wdc", GFZ_URL.format(anio=anio), args.reusar_descargas)
+        descargar(args.datos / f"omni2_{anio}.dat", OMNI_URL.format(anio=anio), args.reusar_descargas)
 
     kp = (
         pd.concat([leer_wdc((args.datos / f"Kp_def{y}.wdc").read_text(), y) for y in ANIOS])

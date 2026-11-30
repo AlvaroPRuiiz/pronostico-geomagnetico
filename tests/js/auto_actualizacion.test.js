@@ -54,5 +54,36 @@ const avanzar = async hasta => {
   await avanzar(ahora + HORA * 3 + 200e3);
   assert.strictEqual(emisiones(), antes, "con el botón ocupado no emite");
   assert.ok(pendientes.length > 0, "pero deja programado el siguiente intento");
+
+  // Selector de modelo: un temporizador automático nunca emite con el mixto.
+  vm.runInContext("modeloElegido = 'kp_viento_solar'; revisionModelo += 1; consultaPendiente = false", contexto);
+  contexto.document.getElementById = nodo;
+  const antesMixto = emisiones();
+  vm.runInContext("programarAutomatico()", contexto);
+  await avanzar(ahora + HORA * 3 + 200e3);
+  assert.strictEqual(emisiones(), antesMixto, "con el mixto elegido el temporizador automático no emite");
+  assert.ok(pendientes.length > 0, "y mantiene programado el siguiente ciclo");
+
+  // Consulta en curso: el automático sin cambio de modelo no encadena otra emisión.
+  contexto.document.getElementById = id => id === "actualizar" ? ocupado : nodo();
+  vm.runInContext("modeloElegido = 'gradient_boosting'; modeloEnCurso = 'gradient_boosting'; consultaPendiente = false", contexto);
+  vm.runInContext("pronosticar(true)", contexto);
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(vm.runInContext("consultaPendiente", contexto), false,
+    "el temporizador automático con el mismo modelo no marca consulta pendiente");
+
+  // Cambio de modelo durante la consulta: se marca y se relanza con el modelo nuevo.
+  // (Consulta mixta manual en curso; la persona vuelve a clase y salta el temporizador.)
+  vm.runInContext("modeloElegido = 'gradient_boosting'; modeloEnCurso = 'kp_viento_solar'; consultaPendiente = false", contexto);
+  vm.runInContext("pronosticar(true)", contexto);
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(vm.runInContext("consultaPendiente", contexto), true,
+    "cambiar el modelo durante la consulta marca el relanzamiento");
+  const antesCambio = emisiones();
+  contexto.document.getElementById = nodo;
+  vm.runInContext("modeloEnCurso = null; consultaPendiente = false; modeloElegido = 'kp_viento_solar'; pronosticar(false)", contexto);
+  for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+  assert.strictEqual(emisiones(), antesCambio + 1, "el relanzamiento emite una vez con el modelo elegido");
+  assert.ok(llamadas.some(l => l === "POST /api/pronostico?modelo=kp_viento_solar"), "y pide el modelo mixto");
   console.log("ok");
 })().catch(e => { console.error(e); process.exit(1); });

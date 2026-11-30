@@ -301,9 +301,13 @@ uvicorn src.pronostico_geomagnetico.web:crear_app --factory --host 0.0.0.0 --por
 
 Los artefactos del sistema mixto pueden entrenarse en el propio build de Render
 con `python scripts/entrenar_artefactos_mixtos.py`, que descarga los datos
-públicos (unos 75 MB) y entrena ambos Joblib con sus metadatos. Medido en local
-con dos hilos: unos 4 s y 0,25 GB de pico, dentro del plan gratuito, y los hash
-resultantes coinciden con los artefactos congelados del experimento. Si el
+públicos (unos 75 MB, con tiempo límite de 180 s por archivo y fallo claro si
+una descarga no se completa; los archivos viejos solo se reutilizan con el flag
+explícito `--reusar-descargas`) y entrena ambos Joblib con sus metadatos. La
+salida por defecto es `data/processed/`, la misma ruta que espera `web.py`, así
+que no hace falta definir `KP_STORM_MODEL_PATH`. Medido en local con dos hilos:
+unos 4 s y 0,25 GB de pico de entrenamiento, dentro del plan gratuito, y los
+hash resultantes coinciden con los artefactos congelados del experimento. Si el
 build no los genera, la opción mixta aparece deshabilitada con el mensaje «no
 disponible en este servidor» y el resto de la aplicación funciona igual.
 
@@ -449,6 +453,14 @@ de clase: el sistema mixto solo emite a petición (botón o cambio de selector),
 así que su seguimiento depende de consultas manuales y, como todo el registro,
 desaparece con el disco efímero del plan gratuito. Estos endpoints no llevan
 autenticación: son de solo estimación y consulta pública, sin datos personales.
+
+El modo sin viento es habitual justo tras cada cierre de bloque. La ventana de
+viento exige los 60/60 minutos de NOAA RTSW de cada hora (una sola ausencia
+invalida la hora entera) y el dato en vivo llega con retraso, así que a los
+pocos minutos del cierre suele faltar algún minuto de la última hora. Medido en
+la emisión de las 21:10 UTC del 30 de noviembre de 2026: 359 de 360 minutos
+válidos; ese único minuto ausente bastó para declarar el modo sin viento. El
+modo se anuncia en la web y se registra con su propio nombre de modelo.
 
 El pipeline final editable y su imagen se guardan en
 `src/imagenes/pipeline-final.drawio` y `src/imagenes/pipeline-final.png`.

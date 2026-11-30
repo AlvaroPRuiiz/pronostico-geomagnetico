@@ -220,7 +220,8 @@ function mostrarDirecto(r) {
     texto("nota-modelo", (r.nombre_modelo_usado || "Sistema mixto experimental") + ". " +
       (r.aviso_modelo || "Viento completo y Kp pasado.").replace(/\s*$/, "") + " " +
       "Validación retrospectiva con OMNI revisado, no con NOAA en vivo. Detección de tormentas no concluyente. " +
-      "Su seguimiento solo crece con consultas manuales (botón o cambio de modelo) y se reinicia con el disco efímero del servidor.");
+      "Su seguimiento solo crece con consultas manuales (botón o cambio de modelo) y se reinicia con el disco efímero del servidor. " +
+      "El modo sin viento es habitual justo tras cada cierre: se exigen 60/60 minutos de NOAA por hora y el dato en vivo llega con retraso.");
     texto("nota-ventana", "B es el próximo bloque completo. Kp: retardos de 6 h a 7 días. Viento: bloques B−9 a B−6 h y B−6 a B−3 h. Sin viento, usa Kp ampliado y lo indica.");
   } else {
     texto("nota-modelo", "Gradient boosting (clase): tres Kp pasados. El seguimiento corresponde al modelo elegido.");
@@ -369,7 +370,7 @@ async function actualizarSeguimiento() {
 }
 
 const BLOQUE_MS = 3 * 3600 * 1000, ESPERA_GFZ_MS = 90 * 1000, REINTENTO_MS = 120 * 1000, MAX_REINTENTOS = 5;
-let automatico, fallos = 0, objetivoMostrado = 0, consultaPendiente = false;
+let automatico, fallos = 0, objetivoMostrado = 0, consultaPendiente = false, modeloEnCurso = null;
 
 /* Al cerrar cada bloque UTC de 3 h se calcula solo el pronóstico del siguiente.
    GFZ tarda unos minutos en publicar, así que se espera 90 s y, si aún no hay
@@ -385,11 +386,16 @@ function programarAutomatico(espera) {
 async function pronosticar(auto = false) {
   if (auto && modeloElegido !== MODELO_DEFECTO) { programarAutomatico(); return; }
   const boton = el("actualizar");
-  if (boton.disabled) {  // consulta en curso: se encadena una nueva consulta al terminar
-    consultaPendiente = true;
+  if (boton.disabled) {
+    // Consulta en curso: solo se encadena otra si la pide una persona o el modelo
+    // cambió durante la consulta. Un temporizador automático sin cambio de modelo
+    // nunca provoca otra emisión (en particular, nunca una del mixto).
+    if (!auto || (modeloEnCurso && modeloElegido !== modeloEnCurso)) { consultaPendiente = true; return; }
+    programarAutomatico(REINTENTO_MS);  // red de seguridad: el ciclo no muere, pero no emite
     return;
   }
   const revision = revisionModelo, modeloConsulta = modeloElegido;
+  modeloEnCurso = modeloConsulta;
   await accion(boton, "mensaje-pronostico", async () => {
     badge("estado-pronostico", "Consultando GFZ", "aviso");
     try {
@@ -405,6 +411,7 @@ async function pronosticar(auto = false) {
     }
     await actualizarSeguimiento().catch(error => texto("resumen-operativo", error.message));
   });
+  modeloEnCurso = null;
   if (consultaPendiente) {  // el modelo cambió durante la consulta: relanza sin esperar al ciclo
     consultaPendiente = false;
     await pronosticar(false);
