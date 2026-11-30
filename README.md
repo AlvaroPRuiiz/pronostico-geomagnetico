@@ -299,6 +299,14 @@ El comando de arranque de Render es:
 uvicorn src.pronostico_geomagnetico.web:crear_app --factory --host 0.0.0.0 --port $PORT
 ```
 
+Los artefactos del sistema mixto pueden entrenarse en el propio build de Render
+con `python scripts/entrenar_artefactos_mixtos.py`, que descarga los datos
+públicos (unos 75 MB) y entrena ambos Joblib con sus metadatos. Medido en local
+con dos hilos: unos 4 s y 0,25 GB de pico, dentro del plan gratuito, y los hash
+resultantes coinciden con los artefactos congelados del experimento. Si el
+build no los genera, la opción mixta aparece deshabilitada con el mensaje «no
+disponible en este servidor» y el resto de la aplicación funciona igual.
+
 El pipeline de tests de [Tests y CI](#tests-y-ci) es independiente del despliegue:
 corre en pushes a `main` y en pull requests, no en cada push a la rama de la
 instancia. Antes de desplegar se ejecutan las pruebas Python y
@@ -427,7 +435,20 @@ OMP_NUM_THREADS=2 python -m src.pronostico_geomagnetico.comparar_modelos --salid
 El módulo genera modelos, curvas, predicciones por año y `auditoria.json` con
 huellas de archivos. El modelo de clase se genera con `evaluacion.py`, no se
 sobrescribe. Los scripts de controles estadísticos se conservan en
-`scripts/` con sus instrucciones. No requieren servicios de pago.
+[`auditoria/`](auditoria/README.md), fuera de la aplicación. No requieren
+servicios de pago.
+
+#### Operación del selector
+
+La web consulta `/api/modelos` y deshabilita cada opción cuyo artefacto no esté
+cargado en ese despliegue, con el mensaje «no disponible en este servidor». Los
+endpoints `/api/pronostico` y `/api/seguimiento` aceptan el parámetro `modelo`
+(`model` se mantiene como alias heredado) y rechazan modelos desconocidos con
+422. La emisión automática del servidor y de la pestaña usa siempre el modelo
+de clase: el sistema mixto solo emite a petición (botón o cambio de selector),
+así que su seguimiento depende de consultas manuales y, como todo el registro,
+desaparece con el disco efímero del plan gratuito. Estos endpoints no llevan
+autenticación: son de solo estimación y consulta pública, sin datos personales.
 
 El pipeline final editable y su imagen se guardan en
 `src/imagenes/pipeline-final.drawio` y `src/imagenes/pipeline-final.png`.

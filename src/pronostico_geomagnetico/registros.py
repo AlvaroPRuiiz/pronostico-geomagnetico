@@ -49,12 +49,15 @@ def con_observacion(pronostico: dict, observacion: dict) -> dict:
 def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: pd.Timestamp) -> dict:
     primeras = {}
     emisiones = 0
+    modos = {}
     vigente = None
     for ruta in (carpeta / "directo").glob("*.json"):
         r = leer_auditoria(ruta)
         if r["modelo"]["version"] != version or pd.Timestamp(r["objetivo_inicio"]) < desde:
             continue
         emisiones += 1
+        if r.get("modo_modelo"):
+            modos[r["modo_modelo"]] = modos.get(r["modo_modelo"], 0) + 1
         bloque = r["objetivo_inicio"]
         r |= {"auditoria_id": ruta.stem}
         if bloque not in primeras or r["emision"] < primeras[bloque]["emision"]:
@@ -77,6 +80,7 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
     definitivos = sum((fila["observacion"] or {}).get("calidad") == "def" for fila in serie)
     return {
         "serie": serie, "emisiones": emisiones, "cerrados": cerrados, "definitivos": definitivos,
+        "modos": modos,
         "vigente": vigente,
         "desde": desde.isoformat(), "comparacion": comparacion,
         "estado": "evaluacion_pendiente" if comparacion["bloques"] < 30 else "muestra_operativa",

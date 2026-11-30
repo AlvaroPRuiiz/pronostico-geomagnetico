@@ -210,15 +210,17 @@ function estadoObservacion(r) {
   }[r.estado] || "Observación no disponible.";
 }
 
-let modeloElegido = "gradient_boosting", revisionModelo = 0;
+const MODELO_DEFECTO = "gradient_boosting";
+let modeloElegido = MODELO_DEFECTO, revisionModelo = 0;
 let vencimiento;
 function mostrarDirecto(r) {
   clearTimeout(vencimiento);
   const valido = r.estado === "emitido";
   if (r.experimental) {
     texto("nota-modelo", (r.nombre_modelo_usado || "Sistema mixto experimental") + ". " +
-      (r.aviso_modelo || "Viento completo y Kp pasado. ") +
-      "Validación retrospectiva con OMNI revisado, no con NOAA en vivo. Detección de tormentas no concluyente.");
+      (r.aviso_modelo || "Viento completo y Kp pasado.").replace(/\s*$/, "") + " " +
+      "Validación retrospectiva con OMNI revisado, no con NOAA en vivo. Detección de tormentas no concluyente. " +
+      "Su seguimiento solo crece con consultas manuales (botón o cambio de modelo) y se reinicia con el disco efímero del servidor.");
     texto("nota-ventana", "B es el próximo bloque completo. Kp: retardos de 6 h a 7 días. Viento: bloques B−9 a B−6 h y B−6 a B−3 h. Sin viento, usa Kp ampliado y lo indica.");
   } else {
     texto("nota-modelo", "Gradient boosting (clase): tres Kp pasados. El seguimiento corresponde al modelo elegido.");
@@ -230,9 +232,17 @@ function mostrarDirecto(r) {
   texto("intervalo", intervalo(r.objetivo_inicio, r.objetivo_fin));
   texto("anticipo", horasMinutos(r.anticipacion_segundos));
   texto("emision", sello(r.emision));
+  texto("fuente", r.fuente || "GFZ Potsdam · observatorios terrestres");
   texto("ventana", intervalo(r.ventana_inicio, r.ventana_fin));
+  el("fila-viento").hidden = !r.experimental;
+  if (r.experimental) {
+    texto("ventana-viento", r.modo_modelo === "kp_ampliado"
+      ? "Sin viento: modo Kp ampliado declarado"
+      : intervalo(r.ventana_viento_inicio, r.ventana_viento_fin));
+  }
   texto("recepcion", sello(r.recepcion));
-  texto("edad", horasMinutos(r.antiguedad_segundos));
+  el("fila-edad").hidden = r.antiguedad_segundos == null;
+  if (r.antiguedad_segundos != null) texto("edad", horasMinutos(r.antiguedad_segundos));
   badge("cobertura", r.bloques_validos + "/" + r.bloques_esperados + " bloques", valido ? "bueno" : "aviso");
   texto("mensaje-pronostico", valido ? "Persistencia al emitir: Kp " + numero(r.kp_persistencia) + ". La observación llegará tras el cierre."
     : motivos[r.motivo] || "Pronóstico no disponible.");
@@ -322,13 +332,16 @@ function pintarMetricas(id, c, operativo = false) {
 
 async function actualizarSeguimiento() {
   const revision = revisionModelo;
-  const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value + "&model=" + modeloElegido);
+  const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value + "&modelo=" + modeloElegido);
   if (revision !== revisionModelo) return r;
   const pares = r.comparacion.bloques;
   const cuenta = (n, singular, plural) => n + " " + (n === 1 ? singular : plural);
+  const modos = Object.entries(r.modos || {}).map(([modo, n]) =>
+    cuenta(n, "emisión", "emisiones") + (modo === "kp_ampliado" ? " en modo sin viento" : " con viento"));
   texto("resumen-operativo", (r.estado === "evaluacion_pendiente" ? "Evaluación operativa pendiente" : "Muestra operativa acumulada") +
     " · " + cuenta(r.emisiones, "emisión", "emisiones") + " · " + cuenta(r.serie.length, "bloque único", "bloques únicos") +
-    " · " + pares + " con observación (" + cuenta(r.definitivos, "definitiva", "definitivas") + ")");
+    " · " + pares + " con observación (" + cuenta(r.definitivos, "definitiva", "definitivas") + ")" +
+    (modos.length ? " · " + modos.join(" · ") : ""));
   grafica("operativa", r.serie);
   pintarMetricas("metricas-operativas", r.comparacion, true);
   const cuerpo = el("tabla-operativa");
@@ -356,11 +369,13 @@ async function actualizarSeguimiento() {
 }
 
 const BLOQUE_MS = 3 * 3600 * 1000, ESPERA_GFZ_MS = 90 * 1000, REINTENTO_MS = 120 * 1000, MAX_REINTENTOS = 5;
-let automatico, fallos = 0, objetivoMostrado = 0;
+let automatico, fallos = 0, objetivoMostrado = 0, consultaPendiente = false;
 
 /* Al cerrar cada bloque UTC de 3 h se calcula solo el pronóstico del siguiente.
    GFZ tarda unos minutos en publicar, así que se espera 90 s y, si aún no hay
-   datos, se reintenta cada 2 min, hasta 5 reintentos (6 intentos en total). */
+   datos, se reintenta cada 2 min, hasta 5 reintentos (6 intentos en total).
+   La emisión automática usa siempre el modelo de clase: con el mixto seleccionado
+   no hay emisiones automáticas; el mixto emite solo por botón o al cambiar el selector. */
 function programarAutomatico(espera) {
   clearTimeout(automatico);
   const cierre = Math.ceil((Date.now() + 1) / BLOQUE_MS) * BLOQUE_MS;
@@ -368,16 +383,17 @@ function programarAutomatico(espera) {
 }
 
 async function pronosticar(auto = false) {
+  if (auto && modeloElegido !== MODELO_DEFECTO) { programarAutomatico(); return; }
   const boton = el("actualizar");
-  if (boton.disabled) {  // hay una consulta en curso: el ciclo automático no se corta
-    if (auto) programarAutomatico(REINTENTO_MS);
+  if (boton.disabled) {  // consulta en curso: se encadena una nueva consulta al terminar
+    consultaPendiente = true;
     return;
   }
   const revision = revisionModelo, modeloConsulta = modeloElegido;
   await accion(boton, "mensaje-pronostico", async () => {
     badge("estado-pronostico", "Consultando GFZ", "aviso");
     try {
-      const r = await api("/api/pronostico?model=" + modeloConsulta, "POST");
+      const r = await api("/api/pronostico?modelo=" + modeloConsulta, "POST");
       if (revision !== revisionModelo) return;
       mostrarDirecto(r);
       objetivoMostrado = r.estado === "emitido" ? Date.parse(r.objetivo_inicio) : 0;
@@ -389,6 +405,11 @@ async function pronosticar(auto = false) {
     }
     await actualizarSeguimiento().catch(error => texto("resumen-operativo", error.message));
   });
+  if (consultaPendiente) {  // el modelo cambió durante la consulta: relanza sin esperar al ciclo
+    consultaPendiente = false;
+    await pronosticar(false);
+    return;
+  }
   if (auto && fallos > 0 && fallos <= MAX_REINTENTOS) programarAutomatico(REINTENTO_MS);
   else { fallos = 0; programarAutomatico(); }
 }
@@ -401,8 +422,26 @@ el("modelo-elegido").onchange = () => {
   texto("kp-operativo", "—");
   el("marcador").hidden = true;
   texto("nota-modelo", "Cambiando de modelo; la consulta anterior se conserva solo en su registro.");
-  pronosticar(true);
+  pronosticar(false);  // un cambio de selector emite una vez con el modelo elegido
 };
+
+/* Cada opción del selector se habilita según el estado real del servidor:
+   un modelo sin artefactos en este despliegue aparece deshabilitado. */
+api("/api/modelos").then(r => {
+  const select = el("modelo-elegido");
+  for (const m of r.modelos) {
+    const opcion = select.querySelector('option[value="' + m.id + '"]');
+    if (!opcion) continue;
+    if (m.estado !== "cargado") {
+      opcion.disabled = true;
+      opcion.textContent += " (no disponible en este servidor)";
+    }
+  }
+  if (select.selectedOptions[0] && select.selectedOptions[0].disabled) {
+    select.value = r.defecto;
+    modeloElegido = r.defecto;
+  }
+}).catch(() => {});
 el("actualizar").onclick = () => { fallos = 0; pronosticar(); };
 /* Al abrir la página, o al volver a ella tras suspender el equipo, se pone al día. */
 document.addEventListener("visibilitychange", () => {

@@ -132,6 +132,11 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                  resultado.get("motivo", resultado["estado"]))
         return resultado
 
+    async def emision_automatica():
+        """La emisión automática usa siempre el modelo de clase; el sistema mixto
+        solo emite a petición (botón o cambio de selector), nunca en el ciclo."""
+        return await asyncio.to_thread(emitir, MODELO_DEFECTO)
+
     async def ciclo_automatico():
         """Con KP_EMISION_AUTO=1 emite sola 90 s después de cada cierre de bloque de 3 h UTC.
         GFZ tarda en publicar: si no hay datos reintenta cada 2 min, hasta 5 reintentos (6 intentos en total).
@@ -142,7 +147,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             await asyncio.sleep(max(0, (cierre + pd.Timedelta(seconds=90) - reloj()).total_seconds()))
             for _ in range(6):
                 try:
-                    if (await asyncio.to_thread(emitir))["estado"] == "emitido":
+                    if (await emision_automatica())["estado"] == "emitido":
                         break
                 except Exception as error:  # el ciclo no debe morir por un fallo puntual
                     LOG.error("Emisión automática fallida: %s", error)
@@ -181,6 +186,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                                app.state.corte_fallback]).encode()).hexdigest()}
         app.state.modelos = {MODELO_DEFECTO: (app.state.operativo, app.state.info_operativo),
                              "kp_viento_solar": (modelo_b, info_b)}
+        app.state.emision_automatica = emision_automatica
         tarea = asyncio.create_task(ciclo_automatico()) if os.getenv("KP_EMISION_AUTO") == "1" else None
         yield
         if tarea:
@@ -206,9 +212,10 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
              "estado": elegir(clave)[1]["estado"]} for clave, valor in MODELOS.items()]}
 
     @app.post("/api/pronostico")
-    def pronostico(model: str = MODELO_DEFECTO):
+    def pronostico(modelo: str | None = None, model: str | None = None):
+        # "model" queda como alias heredado del parámetro en español "modelo".
         try:
-            return emitir(model)
+            return emitir(modelo or model or MODELO_DEFECTO)
         except OSError as error:
             LOG.error("No se pudo guardar la emisión: %s", error)
             raise HTTPException(503, "No se pudo registrar el pronóstico.") from error
@@ -218,9 +225,10 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         return revisar_viento(descargar, reloj)
 
     @app.get("/api/seguimiento")
-    def emisiones(dias: int = Query(7, ge=1, le=90), model: str = MODELO_DEFECTO):
+    def emisiones(dias: int = Query(7, ge=1, le=90), modelo: str | None = None,
+                  model: str | None = None):
         ahora = reloj()
-        return seguimiento(carpeta_auditoria, elegir(model)[1]["version"],
+        return seguimiento(carpeta_auditoria, elegir(modelo or model or MODELO_DEFECTO)[1]["version"],
                            ahora - pd.Timedelta(days=dias), ahora)
 
     @app.post("/api/pronosticos/{identificador}/observacion")
