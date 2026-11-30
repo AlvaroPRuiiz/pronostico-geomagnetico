@@ -356,9 +356,32 @@ con el modelo de clase; el selector afecta a las consultas de la pestaña.
 | Variables compartidas | Kp con retardos 6, 9, 12, 15, 18, 21, 24, 36 y 168 h; máximo de 6–12 h, tendencia, media y máximo de 6–24 h, hora y día del año. Por cada bloque de viento: Bz GSM medio y mínimo, velocidad media y máxima, densidad media y media/máximo de Bs·V, con Bs=max(−Bz,0). |
 | Resolución comparable | OMNI es horario. En vivo, NOAA minuto a minuto se convierte primero en medias horarias y luego en bloques de tres horas. Los mínimos/máximos son de esas medias horarias, no de minutos. Se exige cada hora completa y cada minuto emparejado del mismo satélite activo, con calidad válida. No se rellenan huecos. |
 | Modelo B | `HistGradientBoostingRegressor(early_stopping=False, random_state=42, max_iter=200, learning_rate=0.08)`. Los dos artefactos del sistema mixto se ajustan con datos anteriores al 31 de diciembre de 2023. La semilla es un parámetro reproducible, no un control de incertidumbre. |
-| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. El máximo es estrecho: una repetición en otro entorno obtuvo el argmax en 4,1 (0,4535 frente a 0,4525 con 4,3). El artefacto fijado conserva 4,3 y los scripts fijan `OMP_NUM_THREADS=2` para que el corte sea reproducible. |
+| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. Sobre las predicciones de validación del artefacto fijado (hash verificado) el argmax es 4,3 sin empate (0,4786; el siguiente es 4,2 con 0,4622). Un reentrenamiento en otro entorno produce un modelo ligeramente distinto cuyo argmax puede moverse a 4,1 (0,4535 frente a 0,4525): la sensibilidad está en el ajuste, no en el corte dado el modelo. Por eso el entregable es el artefacto fijado con verificación de hash, y los scripts fijan `OMP_NUM_THREADS=2` para reproducirlo. |
 | Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. |
 | Controles | Persistencia, Kp de tres retardos, Kp ampliado de las mismas 15 columnas sin viento, regresión con viento, cuantil 0,8 y clasificador. El agregado de selección anual mezcla familias y no se atribuye a una sola regresión. El modelo elegido para 2026 es regresión por F1 de validación, no por su resultado de 2026. |
+
+Búsqueda del corte sobre las mismas predicciones de validación 2024–2025 de los
+artefactos fijados (hash verificado, `OMP_NUM_THREADS=2`, 5.643 bloques con
+viento completo y 5.840 del respaldo). F1 con tormenta = Kp ≥ 5:
+
+| Corte | F1 mixto (con viento) | F1 respaldo (Kp ampliado) |
+| ---: | ---: | ---: |
+| 3,5 | 0,3836 | 0,4081 |
+| 3,6 | 0,4079 | 0,4368 |
+| 3,7 | 0,4211 | 0,4377 |
+| 3,8 | 0,4286 | 0,4468 |
+| 3,9 | 0,4494 | 0,4537 **elegido** |
+| 4,0 | 0,4557 | 0,4481 |
+| 4,1 | 0,4580 | 0,4440 |
+| 4,2 | 0,4622 | 0,4397 |
+| 4,3 | 0,4786 **elegido** | 0,4242 |
+| 4,4 | 0,4545 | 0,4271 |
+| 4,5 | 0,4124 | 0,4108 |
+| 4,6 | 0,3890 | 0,3853 |
+| 4,7 | 0,3381 | 0,3557 |
+| 4,8 | 0,3202 | 0,3273 |
+| 4,9 | 0,3119 | 0,2875 |
+| 5,0 | 0,2965 | 0,2692 |
 
 #### Resultados y límites de la medida
 
@@ -408,10 +431,16 @@ observado y la correlación es la de Pearson; el skill de RMSE es
 
 El skill es positivo en los ocho años. El sesgo negativo del mixto en los años
 con más tormentas refleja la subestimación de magnitud ya señalada. Una segunda
-revisión, con descarga propia, evaluó un subconjunto de 22.228 bloques y obtuvo
-MAE 0,705 frente a 0,819, RMSE 0,921 frente a 1,088 y R² 0,498 frente a 0,299:
-coincide con esta tabla dentro del redondeo; los 22.888 de aquí son la malla
-completa sin huecos y el subconjunto menor no cambia las conclusiones.
+revisión, con descarga propia, evaluó 22.228 bloques y obtuvo MAE 0,705 frente
+a 0,819, RMSE 0,921 frente a 1,088 y R² 0,498 frente a 0,299. La diferencia de
+660 bloques queda explicada con evidencia interna: son exactamente las filas sin
+viento completo (34+10+127+31+105+133+64+156 por año, las de la tabla de
+disponibilidad de más abajo), que el sistema mixto sirve con el respaldo
+declarado. Sobre el subconjunto con viento completo de estas mismas
+predicciones congeladas salen 22.228 bloques, 512 tormentas y MAE 0,705 frente
+a 0,819: idéntico a la revisión. No hay imputación: las filas sin viento se
+excluyen de la matriz del modelo con viento y se sirven con el respaldo Kp, con
+entradas causales en ambos casos.
 
 Dos mejoras se probaron y se descartaron por no dar una mejora fiable fuera de
 la ventana de ajuste: una mezcla convexa con la persistencia y una corrección
@@ -470,6 +499,31 @@ huellas de archivos. El modelo de clase se genera con `evaluacion.py`, no se
 sobrescribe. Los scripts de controles estadísticos se conservan en
 [`auditoria/`](auditoria/README.md), fuera de la aplicación. No requieren
 servicios de pago.
+
+#### Justificación de las decisiones de diseño
+
+Cada decisión indica su tipo: **empírica** (apoyada en una medida de este
+repositorio) o **práctica** (una elección por restricciones del entorno). Las
+limitaciones abiertas se listan al final como pendientes, no como aceptadas.
+
+| Decisión | Tipo | Justificación y evidencia |
+| --- | --- | --- |
+| Gradient boosting (HGB) como familia | práctica + empírica | Heredada del Proyecto II ya evaluado, admite NaN de forma nativa en datos tabulares y entrena en segundos en CPU gratuita (medido: unos 4 s y 0,25 GB con 2 hilos), condición del despliegue sin coste. El cuantil 0,8 y el clasificador se probaron como controles sin mejora. Búsqueda sistemática de hiperparámetros: pendiente (en curso). |
+| Variables Kp: retardos de 6 h a 7 días, agregados y calendario | empírica | El índice es muy persistente y tiene ciclo diario; los retardos y agregados lo capturan sin mirar el futuro. Ablación: el modelo con solo estas 15 variables ya supera a la persistencia (MAE 0,740 frente a 0,819 en la revisión independiente). |
+| Variables de viento: Bz, velocidad, densidad y Bs·V en [B−9 h, B−3 h) | empírica + física | Reflejan el acoplamiento viento-magnetosfera (Bs·V) y la ventana excluye el bloque aún abierto. Ablación: añadir viento al mismo Kp/calendario reduce MAE unos 0,035 en agregado. Equivalencia OMNI–NOAA en vivo: pendiente. |
+| Ventanas de ajuste y validación temporales | práctica + empírica | Nada de futuro en el ajuste; el corte se elige en validación, no en test. Clase: ajuste 2021–2022, validación 2023. Mixto: ajuste anterior a 2024, validación 2024–2025. Los años ya explorados no se presentan como test intacto (contaminación adaptativa declarada). |
+| Cortes 4,3 y 3,9 por F1 en validación | empírica | Tabla de búsqueda completa arriba, sobre las predicciones congeladas de validación: argmax claro con el artefacto fijado. La selección es por F1 porque interesa el equilibrio aciertos/falsas alarmas, no solo acertar calma. |
+| Respaldo sin viento declarado | práctica (honestidad operativa) | NOAA en vivo llega con retraso y exige 60/60 minutos por hora. Ante la duda se declara el modo y se registra con su propio nombre, nunca se presenta como emisión con viento. Retrospectivamente fueron 660 de 22.888 bloques. |
+| Emisión automática solo con el modelo de clase | práctica (estabilidad) | La clase solo necesita GFZ; el mixto depende de la cobertura NOAA en vivo y queda como opción manual medida aparte. Reevaluable si la cobertura mejora. |
+| Despliegue en capa gratuita con pings externos | práctica (coste cero) | Requisito del proyecto. A cambio: disco efímero (el registro se pierde al reiniciar), arranque en frío y despliegue manual. |
+| Hash de artefactos verificado antes de deserializar | práctica (integridad) | Un hash distinto invalida el artefacto antes de cargarlo, y el corte viaja en metadatos cotejados con ese hash. |
+
+Pendientes (límites abiertos, no riesgos aceptados): autenticación o límite de
+tasa en los endpoints de escritura; validación de la equivalencia OMNI–NOAA en
+vivo; disponibilidad real de NOAA frente a la cobertura del archivo revisado;
+búsqueda de hiperparámetros con validación temporal (en curso); evaluación de
+horizontes más cortos para ganar antelación útil; y un periodo de prueba futuro
+que no haya intervenido en ninguna selección.
 
 #### Operación del selector
 
