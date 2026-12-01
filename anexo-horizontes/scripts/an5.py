@@ -11,9 +11,13 @@ sys.path.insert(0, str(RAIZ))
 from src.pronostico_geomagnetico.evaluacion import leer_wdc
 Ls = [0, 3, 6, 9, 12, 24]
 D = {L: pd.read_csv(f"hor4_L{L}.csv", index_col=0, parse_dates=True) for L in Ls}
+# Interseccion explicita: observacion presente, predicciones y cortes validos de las tres
+# politicas en los 6 horizontes (un corte ausente nunca cuenta como 'sin alerta').
+COLS_OK = ["obs", "mixto", "fallback", "pers", "c_f1_m", "c_rec_m", "c_f1_k", "c_rec_k", "c_f1_p", "c_rec_p"]
 com = None
 for d in D.values():
-    s = d.index[d.mixto.notna()]; com = s if com is None else com.intersection(s)
+    s = d.index[d[COLS_OK].notna().all(axis=1)]; com = s if com is None else com.intersection(s)
+assert len(com) == 21298, f"indice comun inesperado: {len(com)}" 
 pd.Series(com).to_csv("indice_comun_21298.csv", index=False)
 kp = pd.concat([leer_wdc((Path(os.environ.get("KP_RAW_DIR", RAIZ / "data" / "raw"))/f"Kp_def{y}.wdc").read_text(), y) for y in range(2018, 2027)]).sort_index().asfreq("3h")
 kp = kp[kp.index >= pd.Timestamp("2019-01-01", tz="UTC")]
@@ -25,28 +29,9 @@ for t in starts:
 dias_tot = kp.notna().sum() * 3 / 24
 comset = set(com)
 eps_c = [e for e in eps if e[0] in comset]
-POL = [("mixto", "mixto", "c_f1_m", "c_rec_m"), ("kp_solo", "fallback", "c_f1_k", "c_rec_k"), ("persistencia", "pers", "c_f1_p", "c_rec_p")]
-rows = []
-def prf(y, a):
-    tp = (y & a).sum(); fp = (~y & a).sum(); fn = (y & ~a).sum()
-    p = tp / max(tp + fp, 1); r = tp / max(tp + fn, 1); return p, r, (2 * p * r / (p + r) if p + r else 0.0)
-for L, d in D.items():
-    dc = d.loc[com]; y = dc.obs >= 5
-    for nom, col, cf, cr in POL:
-        if dc[col].isna().any(): 
-            continue
-        for cn, cut in (("F1cut", dc[cf]), ("REC", dc[cr])):
-            a = dc[col] >= cut; p, r, f = prf(y, a)
-            # episodios (condicionado)
-            al = (d[col] >= d[cf if cn == "F1cut" else cr]).reindex(kp.index).fillna(False)
-            ini = sum(bool(al[e[0]]) for e in eps_c); alg = sum(bool(al[e].any()) for e in eps_c)
-            al_all = (d[col] >= d[cf if cn == "F1cut" else cr]).reindex(kp.index).fillna(False)
-            ini_all = sum(bool(al_all[e[0]]) for e in eps); 
-            rows.append(dict(L=L, politica=nom, corte=cn, n=len(dc), bloques_tormenta=int(y.sum()), precision=p, recall=r, F1=f,
-                             frac_tiempo_alerta=float(a.mean()), epis_cond=len(eps_c), epis_inicio_cond=ini, epis_algun_bloque_cond=alg,
-                             epis_total=len(eps), epis_inicio_con_abstencion=ini_all, recall_bloque_con_abstencion=float((y & a).sum() / max((kp >= 5).sum(), 1))))
-R = pd.DataFrame(rows).round(4); R.to_csv("hor5_resumen.csv", index=False)
-pd.set_option("display.width", 250); print(R.to_string())
+# La tabla principal por bloque ya NO se genera aqui: la producen an7.py (evaluaciones
+# A condicionada y B politica completa, con mascaras explicitas). Este script conserva
+# el indice comun, el bootstrap pareado y la sensibilidad al tamano de bloque.
 # bootstrap por semanas naturales
 rng = np.random.default_rng(7)
 def stats(d, col, cut, wk):
@@ -81,3 +66,24 @@ for nom, idx in (("filas_comunes_L3", a.index[a.mixto.notna() & h.mixto.notna()]
         b, ci = boot(ac, cm, hc, cm, wk)
         res.append(dict(comparacion="HPO-repo " + nom, L=3, corte=cn, n=len(idx), dRMSE=b[0], dRMSE_lo=ci[0, 0], dRMSE_hi=ci[1, 0], dF1=b[1], dF1_lo=ci[0, 1], dF1_hi=ci[1, 1]))
 B = pd.DataFrame(res).round(4); B.to_csv("boot5.csv", index=False); print(B.to_string())
+
+# Sensibilidad al tamano de bloque del bootstrap (3/7/14/28 dias), L=3, mixto-persistencia.
+rng_s = np.random.default_rng(11)
+def boot_rng(da, ca, db, cb, wk, rng, B=5000):
+    ga = stats(da, "mixto", ca, wk); gb = stats(db, "mixto", cb, wk); assert (ga.index == gb.index).all()
+    A = ga.to_numpy(); Bm = gb.to_numpy(); k = len(ga); out = []
+    def m(M):
+        s2 = M.sum(0); return np.sqrt(s2[3] / s2[4]), 2 * s2[0] / max(2 * s2[0] + s2[1] + s2[2], 1)
+    base = np.array(m(Bm)) - np.array(m(A))
+    for _ in range(B):
+        i = rng.integers(0, k, k); out.append(np.array(m(Bm[i])) - np.array(m(A[i])))
+    out = np.array(out); return base, np.percentile(out, [2.5, 97.5], axis=0)
+sens = []
+d3 = D[3].loc[com]
+for dias in (3, 7, 14, 28):
+    wk = ((d3.index.tz_convert("UTC").normalize() - pd.Timestamp("2018-12-31", tz="UTC")).days // dias)
+    for cn, cm, cp in (("F1cut", "c_f1_m", "c_f1_p"), ("REC", "c_rec_m", "c_rec_p")):
+        dp = d3.copy(); dp["mixto"] = d3["pers"]; dp[cm] = d3[cp]
+        b, ci = boot_rng(dp, cm, d3, cm, wk, rng_s)
+        sens.append(dict(bloque_dias=dias, corte=cn, dRMSE=b[0], dRMSE_lo=ci[0, 0], dRMSE_hi=ci[1, 0], dF1=b[1], dF1_lo=ci[0, 1], dF1_hi=ci[1, 1]))
+S = pd.DataFrame(sens).round(4); S.to_csv("boot5_sensibilidad.csv", index=False); print(S.to_string())

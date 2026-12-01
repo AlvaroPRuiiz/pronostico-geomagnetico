@@ -47,9 +47,9 @@ generalización. Este anexo sustituye a las versiones v4 y v5 del estudio.
 - Escenario de purga adicional de etiquetas de 24 h (variable
   `PURGA_ETIQUETAS_H`, archivos `*_purga24h`): solo desplaza los límites de
   etiquetas de ajuste y validación; NO retrasa las entradas ni mide recepción.
-  Los resultados apenas cambian (L=3 mixto RMSE 0,921 frente a 0,922;
-  F1cut 0,369 frente a 0,374; REC70_con_respaldo 0,220 frente a 0,230). No
-  demuestra robustez frente a retrasos de recepción de las entradas.
+  Los resultados apenas cambian (L=3 mixto, índice común: RMSE 0,920 frente a
+  0,921; F1cut F1 0,366 frente a 0,378; REC70_con_respaldo F1 0,226 frente a
+  0,225). No demuestra robustez frente a retrasos de recepción de las entradas.
 
 ## Métricas, máscaras y muestras (explícitas)
 
@@ -91,8 +91,10 @@ generalización. Este anexo sustituye a las versiones v4 y v5 del estudio.
   año (`tablas/v51_por_anio_L3.csv`).
 - Bootstrap pareado por semanas naturales UTC (huecos conservados), 5.000
   réplicas; sensibilidad a bloques de 3, 7, 14 y 28 días sin cambios
-  apreciables. Los intervalos no incluyen la incertidumbre de reajustar
-  modelos ni de elegir cortes.
+  apreciables (`tablas/boot5_sensibilidad.csv`, generada por `an5.py`: dRMSE
+  -0,167 en los cuatro tamaños e IC95 de dF1 con corte REC siempre
+  [0,037; 0,059] redondeando). Los intervalos no incluyen la incertidumbre de
+  reajustar modelos ni de elegir cortes.
 
 ## Resultados (tablas v5.1, en `tablas/`)
 
@@ -101,11 +103,11 @@ Detección por bloque en L=3, evaluación A (índice común, 488 positivos,
 
 | Política | Corte | Precisión | Recall | F1 | Tiempo en alerta | Inicio exacto | Algún bloque |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| mixto | REC70_con_respaldo | 0,134 | 0,750 | 0,228 | 12,8 % | 104 | 142 |
-| solo-Kp | REC70_con_respaldo | 0,104 | 0,730 | 0,182 | 16,0 % | 96 | 139 |
+| mixto | REC70_con_respaldo | 0,133 | 0,762 | 0,226 | 13,2 % | 106 | 144 |
+| solo-Kp | REC70_con_respaldo | 0,108 | 0,732 | 0,189 | 15,5 % | 98 | 139 |
 | persistencia | REC70_con_respaldo | 0,101 | 0,740 | 0,178 | 16,8 % | 98 | 144 |
-| mixto | F1cut | 0,335 | 0,408 | 0,368 | 2,8 % | 20 | 76 |
-| solo-Kp | F1cut | 0,306 | 0,346 | 0,325 | 2,6 % | 9 | 63 |
+| mixto | F1cut | 0,344 | 0,391 | 0,366 | 2,6 % | 22 | 74 |
+| solo-Kp | F1cut | 0,336 | 0,354 | 0,345 | 2,4 % | 7 | 63 |
 | persistencia | F1cut | 0,318 | 0,400 | 0,354 | 2,9 % | 9 | 65 |
 
 Recall con abstención / condicionado a predicción (evaluación B, corte
@@ -113,44 +115,47 @@ REC70_con_respaldo) por horizonte:
 
 | L | mixto | mixto+respaldo | persistencia |
 | --- | --- | --- | --- |
-| 0 | 0,716 / 0,738 | 0,739 / 0,739 | 0,771 / 0,771 |
-| 3 | 0,731 / 0,754 | 0,758 / 0,758 | 0,742 / 0,742 |
-| 6 | 0,699 / 0,717 | 0,720 / 0,720 | 0,710 / 0,710 |
-| 9 | 0,617 / 0,633 | 0,642 / 0,642 | 0,678 / 0,678 |
-| 12 | 0,555 / 0,569 | 0,572 / 0,572 | 0,617 / 0,617 |
-| 24 | 0,297 / 0,305 | 0,301 / 0,301 | 0,489 / 0,489 |
+| 0 | 0,699 / 0,721 | 0,722 / 0,722 | 0,771 / 0,771 |
+| 3 | 0,739 / 0,762 | 0,761 / 0,761 | 0,742 / 0,742 |
+| 6 | 0,695 / 0,713 | 0,716 / 0,716 | 0,710 / 0,710 |
+| 9 | 0,636 / 0,652 | 0,661 / 0,661 | 0,678 / 0,678 |
+| 12 | 0,546 / 0,559 | 0,564 / 0,564 | 0,617 / 0,617 |
+| 24 | 0,311 / 0,319 | 0,312 / 0,312 | 0,489 / 0,489 |
 
-(L=3 mixto con F1cut: 0,4015 con abstención y 0,4141 condicionado. En L=3,
-mixto+respaldo: precisión 0,136, 12,9 % del tiempo en alerta, 109 de 209
+(L=3 mixto con F1cut: 0,3864 con abstención y 0,3984 condicionado. En L=3,
+mixto+respaldo: precisión 0,133, 13,2 % del tiempo en alerta, 108 de 209
 episodios por inicio; persistencia: 0,102, 16,8 %, 101.)
 
 Bootstrap pareado (diferencia mixto menos persistencia; IC95 entre corchetes):
 
 | Comparación | L | Corte | n | dRMSE | dF1 |
 | --- | --- | --- | --- | --- | --- |
-| mixto-persistencia | 0 | REC | 21.298 | -0,128 [-0,134; -0,122] | +0,087 [0,068; 0,106] |
-| mixto-persistencia | 3 | REC | 21.298 | -0,166 [-0,175; -0,157] | +0,050 [0,039; 0,061] |
-| mixto-persistencia | 3 | F1cut | 21.298 | -0,166 [-0,175; -0,157] | +0,014 [-0,016; 0,047] |
-| mixto-persistencia | 6 | REC | 21.298 | -0,198 [-0,208; -0,187] | +0,033 [0,025; 0,041] |
-| mixto-persistencia | 9 | REC | 21.298 | -0,221 [-0,235; -0,208] | +0,035 [0,026; 0,043] |
-| mixto-persistencia | 12 | REC | 21.298 | -0,240 [-0,254; -0,226] | +0,034 [0,024; 0,043] |
-| mixto-persistencia | 24 | REC | 21.298 | -0,297 [-0,315; -0,276] | +0,024 [0,010; 0,039] |
-| HPO-repo (filas comunes L=3) | 3 | REC | 22.228 | -0,003 [-0,005; -0,001] | -0,001 [-0,007; 0,005] |
-| HPO-repo (índice común) | 3 | REC | 21.298 | -0,003 [-0,005; -0,001] | -0,001 [-0,006; 0,005] |
+| mixto-persistencia | 0 | REC | 21.298 | -0,128 [-0,134; -0,122] | +0,093 [0,071; 0,114] |
+| mixto-persistencia | 3 | REC | 21.298 | -0,167 [-0,176; -0,158] | +0,048 [0,037; 0,059] |
+| mixto-persistencia | 3 | F1cut | 21.298 | -0,167 [-0,176; -0,158] | +0,012 [-0,020; 0,047] |
+| mixto-persistencia | 6 | REC | 21.298 | -0,199 [-0,209; -0,188] | +0,032 [0,024; 0,040] |
+| mixto-persistencia | 9 | REC | 21.298 | -0,222 [-0,235; -0,209] | +0,035 [0,026; 0,043] |
+| mixto-persistencia | 12 | REC | 21.298 | -0,239 [-0,254; -0,225] | +0,032 [0,023; 0,041] |
+| mixto-persistencia | 24 | REC | 21.298 | -0,297 [-0,315; -0,277] | +0,026 [0,013; 0,040] |
+| HPO-repo (filas comunes L=3) | 3 | REC | 22.228 | -0,002 [-0,004; +0,000] | +0,005 [-0,002; +0,011] |
+| HPO-repo (índice común) | 3 | REC | 21.298 | -0,002 [-0,004; -0,000] | +0,004 [-0,003; +0,011] |
 
 Por año (L=3, F1 con REC70_con_respaldo, índice común; bloques de tormenta y
 episodios elegibles entre paréntesis):
 
 | Año | Mixto | Persistencia | Bloques tormenta | Episodios |
 | --- | --- | --- | --- | --- |
-| 2019 | 0,226 | 0,138 | 21 | 12 |
-| 2020 | 0,045 | 0,014 | 3 | 3 |
-| 2021 | 0,107 | 0,100 | 25 | 15 |
-| 2022 | 0,112 | 0,081 | 49 | 32 |
-| 2023 | 0,179 | 0,122 | 64 | 30 |
-| 2024 | 0,319 | 0,254 | 90 | 30 |
-| 2025 | 0,306 | 0,308 | 155 | 45 |
-| 2026 | 0,364 | 0,256 | 81 | 32 |
+| 2019 | 0,242 | 0,138 | 21 | 12 |
+| 2020 | 0,031 | 0,014 | 3 | 3 |
+| 2021 | 0,106 | 0,100 | 25 | 15 |
+| 2022 | 0,110 | 0,081 | 49 | 32 |
+| 2023 | 0,181 | 0,122 | 64 | 30 |
+| 2024 | 0,316 | 0,254 | 90 | 30 |
+| 2025 | 0,309 | 0,308 | 155 | 45 |
+| 2026 | 0,375 | 0,256 | 81 | 32 |
+
+(2026 es un año parcial: los datos llegan hasta el 31 de octubre de 2026, con
+último bloque de Kp 2026-10-31 21:00 UTC.)
 
 Folds con corte de respaldo en REC70_con_respaldo (de 8 por modelo; ningún
 umbral de validación alcanza recall 0,70):
@@ -158,7 +163,7 @@ umbral de validación alcanza recall 0,70):
 | L | solo-Kp | mixto | persistencia |
 | --- | --- | --- | --- |
 | 0 | 0 | 0 | 0 |
-| 3 | 3 | 0 | 0 |
+| 3 | 2 | 0 | 0 |
 | 6 | 5 | 5 | 5 |
 | 9 | 8 | 7 | 7 |
 | 12 | 8 | 8 | 7 |
@@ -168,10 +173,12 @@ Lectura:
 - El mixto reduce el RMSE frente a persistencia en los seis horizontes
   (bootstrap IC95 siempre bajo 0; de -0,13 en L=0 a -0,30 en L=24).
 - Con REC70_con_respaldo el mixto mejora el F1 por bloque frente a
-  persistencia en todos los horizontes (L=3: +0,050 [0,039; 0,061]). Con F1cut
-  la mejora solo tiene IC positivo en L=0.
+  persistencia en todos los horizontes (L=3: +0,048 [0,037; 0,059]). Con F1cut
+  la mejora solo tiene IC positivo en L=0; en L=6 el mixto queda por debajo
+  (-0,031 [-0,060; -0,004]).
 - El mixto no supera a persistencia todos los años: con F1cut pierde en 2024 y
-  2025; con REC70_con_respaldo pierde en 2025 (0,306 frente a 0,308). 2020 no
+  2025; con REC70_con_respaldo no pierde ninguno (2025 queda en empate
+  práctico: 0,309 frente a 0,308). 2020 no
   tiene positivos útiles (3 bloques). Pocos bloques tormentosos por año:
   variabilidad alta.
 - El mayor F1 del mixto frente al modelo solo-Kp en L=3 es compatible con un
@@ -181,22 +188,25 @@ Lectura:
   respaldo en 8 de 8 folds en los tres modelos): leer esas filas como corte de
   respaldo, no como política REC70.
 - A L=24 la persistencia detecta más con REC70_con_respaldo (0,489 frente a
-  0,297 del mixto, con abstención), a costa del 26,4 % del tiempo en alerta
-  (frente a 11,1 %): el compromiso detección-falsas alarmas empeora con L.
-- Régimen sin viento (660 bloques, 16 positivos, L=3): respaldo MAE 0,720
+  0,311 del mixto, con abstención), a costa del 26,4 % del tiempo en alerta
+  (frente a 11,6 %): el compromiso detección-falsas alarmas empeora con L.
+- Régimen sin viento (660 bloques, 16 positivos, L=3): respaldo MAE 0,724
   frente a persistencia 0,759; orientativo por pocos positivos.
 
 ## Candidato de hiperparámetros (separado del modelo actual)
 
-La configuración actual del repositorio se mantiene. La configuración 13
-(800 iteraciones, tasa 0,04, 7 hojas, mínimo 100 por hoja, l2 5,
-max_features 0,5, peso de tormenta 1) mejora el RMSE de selección un 0,46 %
-(0,9011 frente a 0,9052) con mejor AP, y en prueba 2019-2026 da
-dRMSE -0,003 [-0,005; -0,001] sin mejora de detección demostrada (los IC de
-F1 incluyen 0; no es prueba de equivalencia). Con la purga adicional de 24 h
-hay empate práctico entre las primeras (configuración 3 con 0,900831 y
-configuración 13 con 0,901124). Queda como candidata experimental para
-regresión a 3 h, sin sustituir al modelo actual. Tablas completas:
+La configuración actual del repositorio se mantiene. En el entorno canónico
+(Python 3.12 con las dependencias de `requirements-lock.txt`), la
+configuración 13 (800 iteraciones, tasa 0,04, 7 hojas, mínimo 100 por hoja,
+l2 5, max_features 0,5, peso de tormenta 1) lidera la selección 2012-2018 con
+RMSE 0,9014 frente a 0,9047 de la configuración del repositorio (mejora del
+0,36 %), y también es primera con la purga adicional de 24 h (0,9013). En
+prueba 2019-2026 la mejora de RMSE NO queda demostrada con el corte REC en
+este entorno: dRMSE -0,002 con IC95 [-0,004; +0,000] en las filas comunes de
+L=3 y [-0,004; -0,000] sobre el índice común (bootstrap pareado por semanas);
+tampoco hay mejora de detección demostrada (los IC de F1 incluyen 0; no es
+prueba de equivalencia). Queda como candidata experimental para regresión a
+3 h, sin sustituir al modelo actual. Tablas completas:
 `tablas/hpo5_L3_todas.csv` y `tablas/hpo5_L3_todas_purga24h.csv`.
 
 ## Límites abiertos (trabajo futuro, no bloquean)
@@ -224,8 +234,9 @@ reproducción del README principal.
 - `horizonte5.py L [hpo]`: regenera las predicciones y folds de un horizonte
   (`hor4_L<L>.csv`, unos 2,3 MB, NO incluidos en el repo; ~2-3 min por
   horizonte). Con `PURGA_ETIQUETAS_H=24` genera la variante `*_purga24h`.
-- `an5.py`: índice común, tabla principal por bloque y bootstrap
-  (`indice_comun_21298.csv`, `boot5.csv`).
+- `an5.py`: índice común, tabla principal por bloque y bootstrap con
+  sensibilidad al tamaño de bloque (`indice_comun_21298.csv`, `boot5.csv`,
+  `boot5_sensibilidad.csv`).
 - `an7.py`: las dos evaluaciones con máscaras explícitas
   (`v51_A_condicionada.csv`, `v51_B_politica_completa.csv`).
 - `anio51.py`: tabla anual sobre el índice común (`v51_por_anio_L3.csv`).

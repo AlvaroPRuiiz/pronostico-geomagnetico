@@ -175,3 +175,67 @@ def test_estado_degradado_sin_viento_se_abstiene(artefactos):
         r = cliente.post("/api/pronostico?modelo=kp_viento_solar").json()
         assert r["estado"] == "sin_pronostico"
         assert r["motivo"] == "modelo_no_disponible"
+
+
+def test_api_modelos_expone_sha256_y_cortes(artefactos):
+    with TestClient(app_completa(artefactos)) as cliente:
+        modelos = {m["id"]: m for m in cliente.get("/api/modelos").json()["modelos"]}
+        assert modelos[MODELO_DEFECTO]["sha256"] == sha256(
+            artefactos["operativo"].read_bytes()).hexdigest()
+        mixto = modelos["kp_viento_solar"]
+        assert mixto["sha256_viento"] == sha256(artefactos["tormentas"].read_bytes()).hexdigest()
+        assert mixto["sha256_respaldo"] == sha256(artefactos["respaldo"].read_bytes()).hexdigest()
+        assert mixto["corte_tormenta"] == 4.3 and mixto["corte_respaldo"] == 3.9
+
+
+def test_limite_post_devuelve_429(artefactos, monkeypatch):
+    from src.pronostico_geomagnetico import web
+    monkeypatch.setenv("KP_LIMITE_POST", "2")
+    monkeypatch.setenv("KP_VENTANA_POST_S", "600")
+    web._peticiones_post.clear()
+    with TestClient(app_completa(artefactos)) as cliente:
+        assert cliente.post("/api/pronostico").status_code == 200
+        assert cliente.post("/api/pronostico").status_code == 200
+        respuesta = cliente.post("/api/pronostico")
+        assert respuesta.status_code == 429
+        assert "Retry-After" in respuesta.headers
+    web._peticiones_post.clear()
+
+
+def test_metadatos_invalidos_no_deserializan(tmp_path, monkeypatch):
+    contenidos_cargados = []
+    original = joblib.load
+
+    def espia(buffer, *args, **kwargs):
+        contenidos_cargados.append(buffer.getvalue() if hasattr(buffer, "getvalue") else buffer)
+        return original(buffer, *args, **kwargs)
+
+    monkeypatch.setattr(joblib, "load", espia)
+    operativo = artefacto(tmp_path / "modelo_operativo.joblib", COLUMNAS_KP, None)
+    tormentas = tmp_path / "modelo_tormentas.joblib"
+    artefacto(tormentas, COLUMNAS_TORMENTAS, None)
+    tormentas.with_suffix(".json").write_text(
+        json.dumps({"sha256_modelo": "0" * 64, "corte_tormenta": 4.3}))
+    app = crear_app(ruta_modelo=tmp_path / "sin-historico", ruta_operativo=operativo,
+                    ruta_tormentas=tormentas, carpeta_auditoria=tmp_path / "auditoria",
+                    descargar=fuentes_completas, reloj=RELOJ)
+    with TestClient(app):
+        pass
+    assert tormentas.read_bytes() not in contenidos_cargados
+
+
+def test_retencion_poda_registros_antiguos(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from src.pronostico_geomagnetico.registros import guardar_auditoria
+    monkeypatch.setenv("KP_RETENCION_DIAS", "30")
+    carpeta = tmp_path / "auditoria"
+    viejo = carpeta / "directo" / "viejo.json"
+    viejo.parent.mkdir(parents=True)
+    viejo.write_text("{}")
+    hace_60d = time.time() - 60 * 86400
+    os.utime(viejo, (hace_60d, hace_60d))
+    guardar_auditoria(carpeta / "directo", {"nuevo": True})
+    assert not viejo.exists()
+    assert len(list((carpeta / "directo").glob("*.json"))) == 1
