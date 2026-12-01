@@ -47,7 +47,10 @@ def contenido() -> dict:
             "datos": datos, "artefactos": artefactos}
 
 
-def verificar() -> int:
+def verificar(directorio_artefactos: Path | None = None) -> int:
+    """Comprueba datos y artefactos contra manifiesto.json. Con
+    `directorio_artefactos`, los artefactos se buscan por nombre de archivo en
+    ese directorio (salida efectiva del build) en vez de su ruta canónica."""
     esperado = json.loads((RAIZ / "manifiesto.json").read_text(encoding="utf-8"))
     fallos = []
     for nombre, huella in esperado["datos"].items():
@@ -55,7 +58,8 @@ def verificar() -> int:
         if not ruta.is_file() or sha256(ruta) != huella:
             fallos.append(f"dato {nombre}")
     for nombre, entrada in esperado["artefactos"].items():
-        ruta = RAIZ / nombre
+        ruta = (Path(directorio_artefactos) / Path(nombre).name
+                if directorio_artefactos is not None else RAIZ / nombre)
         if not ruta.is_file() or sha256(ruta) != entrada["sha256"]:
             fallos.append(f"artefacto {nombre}")
             continue

@@ -175,10 +175,14 @@ def main():
     manifiesto = Path(__file__).resolve().parents[1] / "manifiesto.json"
     if args.sin_verificar:
         print("Verificación contra manifiesto.json omitida (--sin-verificar).", flush=True)
-    elif manifiesto.is_file():
+    elif not manifiesto.is_file():
+        print("BUILD FALLIDO: falta manifiesto.json; la verificación es obligatoria.",
+              flush=True)
+        raise SystemExit(1)
+    else:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import manifiesto as verificador
-        if verificador.verificar() != 0:
+        if verificador.verificar(directorio_artefactos=args.salida) != 0:
             print("BUILD FALLIDO: los artefactos generados no coinciden con el manifiesto.",
                   flush=True)
             raise SystemExit(1)

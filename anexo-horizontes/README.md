@@ -92,9 +92,10 @@ generalización. Este anexo sustituye a las versiones v4 y v5 del estudio.
 - Bootstrap pareado por semanas naturales UTC (huecos conservados), 5.000
   réplicas; sensibilidad a bloques de 3, 7, 14 y 28 días sin cambios
   apreciables (`tablas/boot5_sensibilidad.csv`, generada por `an5.py`: dRMSE
-  -0,167 en los cuatro tamaños e IC95 de dF1 con corte REC entre
-  [0,037; 0,059] y [0,037; 0,060] según el tamaño). Los intervalos no incluyen
-  la incertidumbre de reajustar modelos ni de elegir cortes.
+  -0,167 en los cuatro tamaños; IC95 de dF1 con corte REC [0,038; 0,059] con
+  bloques de 3 días, [0,037; 0,059] con 7 y [0,037; 0,060] con 14 y 28). Los
+  intervalos no incluyen la incertidumbre de reajustar modelos ni de elegir
+  cortes.
 
 ## Resultados (tablas v5.1, en `tablas/`)
 
