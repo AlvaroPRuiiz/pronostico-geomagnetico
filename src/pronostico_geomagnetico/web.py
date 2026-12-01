@@ -30,7 +30,7 @@ from .features import BLOQUE, ENTRADAS_MODELO, construir_dataset
 from .fuentes import LOG, ahora_utc, descargar_json, observar_kp, observar_rango, revisar_viento
 from .loader import load_omni
 from .operativo import COLUMNAS_KP, METODO_KP, emitir_kp
-from .modelos import MODELOS, MODELO_DEFECTO
+from .modelos import MODELOS, MODELO_CLASE, MODELO_DEFECTO
 from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
 from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer_auditoria,
@@ -140,7 +140,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
 
     def emitir(clave=MODELO_DEFECTO):
         modelo, info = elegir(clave)
-        if clave == MODELO_DEFECTO:
+        if clave == MODELO_CLASE:
             resultado = emitir_kp(modelo, descargar, reloj)
         else:
             if modelo is None:  # degradado sin componente con viento: se abstiene
@@ -159,8 +159,8 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         return resultado
 
     async def emision_automatica():
-        """La emisión automática usa siempre el modelo de clase; el sistema mixto
-        solo emite a petición (botón o cambio de selector), nunca en el ciclo."""
+        """La emisión automática usa el modelo por defecto (el mixto Kp + viento solar,
+        con su respaldo solo-Kp declarado); el modelo de clase queda como opción."""
         return await asyncio.to_thread(emitir, MODELO_DEFECTO)
 
     async def ciclo_automatico():
@@ -224,8 +224,8 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                            "version": hashlib.sha256(json.dumps([info_b["version"],
                                app.state.info_fallback["version"], app.state.corte_tormentas,
                                app.state.corte_fallback]).encode()).hexdigest()}
-        app.state.modelos = {MODELO_DEFECTO: (app.state.operativo, app.state.info_operativo),
-                             "kp_viento_solar": (modelo_b, info_b)}
+        app.state.modelos = {MODELO_CLASE: (app.state.operativo, app.state.info_operativo),
+                             MODELO_DEFECTO: (modelo_b, info_b)}
         app.state.emision_automatica = emision_automatica
         tarea = asyncio.create_task(ciclo_automatico()) if os.getenv("KP_EMISION_AUTO") == "1" else None
         yield

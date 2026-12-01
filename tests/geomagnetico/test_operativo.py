@@ -109,16 +109,16 @@ def test_operativo_api_auditoria_revision_y_persistencia_real(tmp_path):
                     descargar=descargar, reloj=lambda: tiempo)
     with TestClient(app) as cliente:
         assert cliente.get("/health").json()["modelo_operativo"]["estado"] == "cargado"
-        r = cliente.post("/api/pronostico").json()
+        r = cliente.post("/api/pronostico?modelo=gradient_boosting").json()
         tiempo = D + pd.Timedelta(seconds=1)
-        segunda = cliente.post("/api/pronostico").json()
+        segunda = cliente.post("/api/pronostico?modelo=gradient_boosting").json()
         assert r["auditoria_id"] != segunda["auditoria_id"]
         assert r["kp_previsto"] == pytest.approx(modelo.predict(X.iloc[[1]])[0])
         assert r["entradas"] == dict(zip(COLUMNAS_KP, [3., 4., 5.]))
         evidencia = auditoria / "directo" / (r["auditoria_id"] + ".json")
         registro = json.loads(evidencia.read_text(encoding="utf-8"))
         assert registro["kp_persistencia"] == 3.0 and registro["modelo"]["version"]
-        serie_vigente = cliente.get("/api/seguimiento").json()
+        serie_vigente = cliente.get("/api/seguimiento?modelo=gradient_boosting").json()
         assert serie_vigente["vigente"]["auditoria_id"] == segunda["auditoria_id"]
         assert serie_vigente["serie"][0]["auditoria_id"] == r["auditoria_id"]
         ruta_obs = "/api/pronosticos/" + r["auditoria_id"] + "/observacion"
@@ -133,7 +133,7 @@ def test_operativo_api_auditoria_revision_y_persistencia_real(tmp_path):
         assert cliente.post(ruta_obs).json()["calidad"] == "def"
         assert cliente.post(ruta_obs).json()["kp_observado"] == 4.667
         assert len(llamadas) == 4
-        resumen = cliente.get("/api/seguimiento").json()
+        resumen = cliente.get("/api/seguimiento?modelo=gradient_boosting").json()
         assert resumen["emisiones"] == 2
         assert resumen["comparacion"]["bloques"] == 1
         assert resumen["comparacion"]["persistencia"]["mae"] == pytest.approx(1.667)
@@ -150,4 +150,4 @@ def test_modelo_omni_no_compatible_con_gfz(tmp_path):
                     descargar=lambda _: respuesta(marcas_entrada(B), [2., 3., 4.]), reloj=lambda: D)
     with TestClient(app) as cliente:
         assert cliente.get("/health").json()["modelo_operativo"]["estado"] == "no_disponible"
-        assert cliente.post("/api/pronostico").json()["motivo"] == "modelo_no_disponible"
+        assert cliente.post("/api/pronostico?modelo=gradient_boosting").json()["motivo"] == "modelo_no_disponible"

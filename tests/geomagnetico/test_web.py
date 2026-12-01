@@ -125,7 +125,7 @@ def test_directo_api_fuente_caida_sin_modelo(tmp_path):
     app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
                     descargar=sin_red, reloj=lambda: AHORA)
     with TestClient(app) as cliente:
-        resultado = cliente.post("/api/pronostico").json()
+        resultado = cliente.post("/api/pronostico?modelo=gradient_boosting").json()
         assert resultado["motivo"] == "fuente_no_disponible"
         assert resultado["kp_previsto"] is None
         assert resultado["modelo"]["estado"] == "no_disponible"
@@ -166,6 +166,7 @@ def test_emision_automatica_tras_cada_cierre_de_bloque(tmp_path, monkeypatch):
 
     monkeypatch.setattr(web.asyncio, "sleep", dormir)
     monkeypatch.setattr(web, "emitir_kp", falso_emitir)
+    monkeypatch.setattr(web, "MODELO_DEFECTO", "gradient_boosting")
     monkeypatch.setattr(web, "guardar_auditoria", lambda carpeta, datos: "id")
     monkeypatch.setenv("KP_EMISION_AUTO", "1")
     app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
