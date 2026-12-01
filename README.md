@@ -69,7 +69,7 @@ python -m pytest -q -m "not integration"
 python -m pytest tests --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. El 12 de octubre de 2026 pasaron **55 tests con un 98,15 % de cobertura** en local, con Python 3.14.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. A 1 de diciembre de 2026 pasan **116 tests** en local con Python 3.12 y las versiones fijadas en `requirements.txt` (la medición de cobertura del 98,15 % era de la suite de octubre de 2026 y no se traslada a la actual).
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
@@ -182,7 +182,7 @@ Sea **B** el inicio del siguiente múltiplo de tres horas UTC estrictamente post
 | --- | --- |
 | API GFZ y archivo WDC con DOI | El mismo índice terrestre en operación y entrenamiento. WDC codifica tercios y se transforma a los tres decimales del JSON. GFZ fija el archivo nowcast tras revisiones y distribuye Kp definitivo. [API GFZ](https://kp.gfz.de/en/data) · [Archivo 10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001) · [Metodología](https://doi.org/10.1029/2020SW002641). |
 | NASA OMNI2 horario | Datos del modelo original, usados por la API de reproducción histórica, por la evaluación del Proyecto II y por el ajuste y la evaluación retrospectiva del sistema mixto experimental, sin pantalla propia en la web. Propaga y calibra viento de varias sondas antes de promediar en referencia terrestre. La última hora de su ventana retrospectiva cierra al inicio del objetivo. [NASA OMNI2, secciones 12–13](https://omniweb.gsfc.nasa.gov/omniweb/html/ow_data.html). |
-| NOAA RTSW y Geospace | RTSW publica Bz GSM en nT, densidad de protones en cm⁻³ y velocidad en km/s en L1. Se usa para diagnóstico de calidad, satélites, edad y cobertura, y en vivo por la emisión web manual del sistema mixto; se descartan duplicados conflictivos, medidas futuras y emparejamientos entre satélites distintos. Geospace estima la llegada a la frontera de su modelo y su equivalencia con OMNI2 no está validada. El 23 de noviembre a las 19:03 UTC, la última llegada estimada del producto largo era 20:04 UTC, antes del cierre requerido por OMNI2 a las 21:00 UTC. Los feeds RTSW actuales respondieron 200 y el antiguo `mag-1-day.json` devolvió 404. [Producto NOAA](https://www.spaceweather.gov/products/solar-wind) · [Aviso de migración](https://www.weather.gov/media/notification/pdf_2026/scn26-21_Data_Format_Changes_Impacting_SWPC_Products.pdf) · [Geospace](https://services.swpc.noaa.gov/products/geospace/). |
+| NOAA RTSW y Geospace | RTSW publica Bz GSM en nT, densidad de protones en cm⁻³ y velocidad en km/s en L1. Se usa para diagnóstico de calidad, satélites, edad y cobertura, y en vivo por la emisión web manual del sistema mixto; se descartan duplicados conflictivos, medidas futuras y emparejamientos entre satélites distintos. Geospace estima la llegada a la frontera de su modelo y su equivalencia con OMNI2 no está validada. Los enlaces a doi.org y services.swpc.noaa.gov pueden responder 403 a clientes automáticos; en navegador funcionan. El 23 de noviembre a las 19:03 UTC, la última llegada estimada del producto largo era 20:04 UTC, antes del cierre requerido por OMNI2 a las 21:00 UTC. Los feeds RTSW actuales respondieron 200 y el antiguo `mag-1-day.json` devolvió 404. [Producto NOAA](https://www.spaceweather.gov/products/solar-wind) · [Aviso de migración](https://www.weather.gov/media/notification/pdf_2026/scn26-21_Data_Format_Changes_Impacting_SWPC_Products.pdf) · [Geospace](https://services.swpc.noaa.gov/products/geospace/). |
 
 La API GFZ puede devolver un valor provisional que se recalcula con datos de estaciones recibidos más tarde. La aplicación consulta un Kp observado solo después de cerrar el bloque, muestra su calidad y conserva el Kp observado y el error cuando ya está disponible. [Descripción de publicación GFZ](https://datapub.gfz.de/download/10.5880.Kp.0001/kp_index_data_description_20210311.pdf).
 
@@ -203,7 +203,7 @@ La persistencia retrospectiva usa B−6 h sobre el mismo conjunto de bloques que
 
 Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. VN, FP, FN y VP son verdaderos negativos, falsos positivos, falsos negativos y verdaderos positivos. La precisión se registra como 0 sin detecciones. El nuevo Boosting reduce el MAE global frente a la persistencia y falla las 83 tormentas de 2026 con ese umbral. La persistencia ofrece mejor desempeño en tormentas en las dos ventanas GFZ. El producto se presenta como estimación de Kp y seguimiento, sin alertas de tormenta del Boosting.
 
-`evaluacion.py` genera `data/processed/evaluacion.json` con métricas, bloques y hashes del modelo y de los archivos GFZ. También produce los CSV que alimentan la gráfica temporal y el diagrama observado–previsto con diagonal. La web incluye barras comparativas del MAE global y en tormentas, y la tabla de resultados completa. Puedes regenerar el informe con los archivos locales omitiendo `--descargar`. El histórico del Proyecto II requiere su Joblib y archivos NASA. La evaluación operativa informa emisiones, bloques únicos, pares y observaciones definitivas, y etiqueta como preliminar la comparación mientras haya menos de 30 pares.
+`evaluacion.py` genera `data/processed/evaluacion.json` con métricas, bloques y hashes del modelo y de los archivos GFZ. También produce los CSV que alimentan la gráfica temporal y el diagrama observado–previsto con diagonal. La web incluye barras comparativas del MAE global y en tormentas, y la tabla de resultados completa. Puedes regenerar el informe con los archivos locales omitiendo `--descargar`. El histórico del Proyecto II requiere su Joblib y archivos NASA. Para provisionarlo desde cero: descargar los OMNI anuales en `data/raw/` y ejecutar `python -m src.pronostico_geomagnetico.train`, que escribe `data/processed/modelo_kp.joblib` con sus metadatos; el servidor lo carga al arrancar. La evaluación operativa informa emisiones, bloques únicos, pares y observaciones definitivas, y etiqueta como preliminar la comparación mientras haya menos de 30 pares.
 
 ### Verificación y evidencia
 
@@ -357,7 +357,7 @@ con el modelo de clase; el selector afecta a las consultas de la pestaña.
 | Resolución comparable | OMNI es horario. En vivo, NOAA minuto a minuto se convierte primero en medias horarias y luego en bloques de tres horas. Los mínimos/máximos son de esas medias horarias, no de minutos. Se exige cada hora completa y cada minuto emparejado del mismo satélite activo, con calidad válida. No se rellenan huecos. |
 | Modelo B | `HistGradientBoostingRegressor(early_stopping=False, random_state=42, max_iter=200, learning_rate=0.08)`. Los dos artefactos del sistema mixto se ajustan con datos anteriores al 31 de diciembre de 2023. La semilla es un parámetro reproducible, no un control de incertidumbre. |
 | Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. Sobre las predicciones de validación del artefacto fijado (hash verificado) el argmax es 4,3 sin empate (0,4786; el siguiente es 4,2 con 0,4622). Un reentrenamiento en otro entorno produce un modelo ligeramente distinto cuyo argmax puede moverse a 4,1 (0,4535 frente a 0,4525): la sensibilidad está en el ajuste, no en el corte dado el modelo. Por eso el entregable es el artefacto fijado con verificación de hash, y los scripts fijan `OMP_NUM_THREADS=2` para reproducirlo. |
-| Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. Frontera de etiquetas verificada: a 3 h de antelación, la última etiqueta de validación cierra 21 h antes de la primera emisión de prueba de cada año, así que ninguna etiqueta usada estaba pendiente al emitir. Para horizontes de 24 h o más esa frontera quedaría justa (margen cero antes del retraso de publicación) y habría que purgar al menos el último día de validación; el análisis exploratorio de horizontes lo tendrá en cuenta si se integra. |
+| Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. Frontera de etiquetas verificada: a 3 h de antelación, la última etiqueta de validación cierra 21 h antes de la primera emisión de prueba de cada año, así que ninguna etiqueta usada estaba pendiente al emitir (el margen es sobre el cierre de la etiqueta, no sobre la publicación efectiva del dato). Para horizontes de 24 h o más esa frontera quedaría justa (margen cero antes del retraso de publicación) y habría que purgar al menos el último día de validación; el análisis exploratorio de horizontes lo tendrá en cuenta si se integra. |
 | Controles | Persistencia, Kp de tres retardos, Kp ampliado de las mismas 15 columnas sin viento, regresión con viento, cuantil 0,8 y clasificador. El agregado de selección anual mezcla familias y no se atribuye a una sola regresión. El modelo elegido para 2026 es regresión por F1 de validación, no por su resultado de 2026. |
 
 Búsqueda del corte sobre las mismas predicciones de validación 2024–2025 de los
@@ -531,12 +531,12 @@ limitaciones abiertas se listan al final como pendientes, no como aceptadas.
 | Despliegue en capa gratuita con pings externos | práctica (coste cero) | Requisito del proyecto. A cambio: disco efímero (el registro se pierde al reiniciar), arranque en frío y despliegue manual. |
 | Hash de artefactos verificado antes de deserializar | práctica (integridad) | Un hash distinto invalida el artefacto antes de cargarlo, y el corte viaja en metadatos cotejados con ese hash. |
 
-Pendientes (límites abiertos, no riesgos aceptados): autenticación o límite de
-tasa en los endpoints de escritura; validación de la equivalencia OMNI–NOAA en
-vivo; disponibilidad real de NOAA frente a la cobertura del archivo revisado;
-búsqueda de hiperparámetros con validación temporal (en curso); evaluación de
-horizontes más cortos para ganar antelación útil; y un periodo de prueba futuro
-que no haya intervenido en ninguna selección.
+Pendientes (límites abiertos, no riesgos aceptados): validación de la
+equivalencia OMNI–NOAA en vivo; disponibilidad real de NOAA frente a la
+cobertura del archivo revisado; búsqueda de hiperparámetros con validación
+temporal (en curso); evaluación de horizontes más cortos para ganar
+antelación útil; y un periodo de prueba futuro que no haya intervenido en
+ninguna selección.
 
 #### Contrato de reproducción en el despliegue
 
@@ -546,13 +546,22 @@ igualdad bit a bit entre entornos distintos.
 
 - **Versiones.** Las librerías del modelo van fijadas en `requirements.txt`
   (pandas 3.1.1, scikit-learn 1.9.1, joblib 1.6.0) y los scripts fijan
-  `OMP_NUM_THREADS=2`. La versión de Python del build no está fijada en el
-  repo: queda pendiente fijarla (por ejemplo `PYTHON_VERSION` en Render).
+  `OMP_NUM_THREADS=2`. `.python-version` fija Python 3.12 y
+  `requirements-lock.txt` fija las 44 dependencias, directas y transitivas,
+  del entorno canónico en el que se generaron las tablas del anexo: dos
+  entornos con versiones distintas de scikit-learn o pandas no garantizan
+  igualdad numérica, así que el entorno forma parte del resultado.
 - **Datos fuente.** GFZ `Kp_def2000.wdc`–`Kp_def2026.wdc` y OMNI
   `omni2_2000.dat`–`omni2_2026.dat`, con sus sha256 en
   `data/processed/experimento/auditoria.json` y en `evaluacion.json`. GFZ
   revisa su archivo: una descarga posterior puede diferir y el artefacto
   regenerado ya no sería el medido.
+- **Manifiesto de identidad.** `manifiesto.json` (raíz del repo) fija el
+  sha256 de las 54 fuentes (WDC y OMNI 2000-2026), de los artefactos mixtos
+  locales y de sus cortes (4,3 y 3,9). `python scripts/manifiesto.py verificar`
+  comprueba los archivos locales contra el manifiesto y falla si alguno
+  difiere; `generar` lo reescribe. Los artefactos y datos no están en Git: el
+  manifiesto es la referencia de qué insumos se evaluaron.
 - **Verificación del build.** Si el build regenera los artefactos, hay que
   comparar su sha256 con el publicado (metadatos JSON). Si difiere, ese
   despliegue no es el artefacto medido: toca repetir la evaluación de
@@ -581,6 +590,14 @@ de clase: el sistema mixto solo emite a petición (botón o cambio de selector),
 así que su seguimiento depende de consultas manuales y, como todo el registro,
 desaparece con el disco efímero del plan gratuito. Estos endpoints no llevan
 autenticación: son de solo estimación y consulta pública, sin datos personales.
+Como protección proporcionada para un despliegue gratuito, los POST llevan un
+límite de tasa por IP (20 peticiones por 10 minutos, configurable con
+`KP_LIMITE_POST` y `KP_VENTANA_POST_S`, respuesta 429 con `Retry-After`) y el
+registro poda las entradas de auditoría con más de 90 días
+(`KP_RETENCION_DIAS`): cortapisas de abuso casual y de volumen, no seguridad
+frente a un atacante decidido. Nota de despliegue: la instancia en vivo sirve
+un build anterior a esta sección (`b6bc55b`), así que `/api/modelos` responde
+404 hasta el próximo redespliegue; el resto de la API sigue operativa.
 
 El modo sin viento es habitual justo tras cada cierre de bloque. La ventana de
 viento exige los 60/60 minutos de NOAA RTSW de cada hora (una sola ausencia

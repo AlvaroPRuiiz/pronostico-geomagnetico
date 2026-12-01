@@ -1,6 +1,8 @@
-"""Auditoría local append-only de las emisiones y sus observaciones GFZ."""
+"""Auditoría local de las emisiones y sus observaciones GFZ, con retención limitada."""
 
 import json
+import os
+import time
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
@@ -23,7 +25,26 @@ def guardar_auditoria(carpeta: Path, resultado: dict) -> str:
     finally:
         if temporal is not None:
             temporal.unlink(missing_ok=True)
+    raiz = carpeta.parent if carpeta.name == "directo" else carpeta
+    podar_antiguos(raiz, int(os.getenv("KP_RETENCION_DIAS", "90")))
     return identificador
+
+
+def podar_antiguos(carpeta: Path, dias: int) -> int:
+    """Borra los JSON de auditoría con antigüedad (mtime) mayor que `dias`.
+    Limita el volumen persistente del registro; el seguimiento solo ve esa ventana."""
+    if dias <= 0 or not carpeta.is_dir():
+        return 0
+    limite = time.time() - dias * 86400
+    borrados = 0
+    for ruta in carpeta.rglob("*.json"):
+        try:
+            if ruta.stat().st_mtime < limite:
+                ruta.unlink()
+                borrados += 1
+        except OSError:
+            continue
+    return borrados
 
 
 def leer_auditoria(ruta: Path) -> dict:

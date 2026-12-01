@@ -6,7 +6,9 @@ import io
 import json
 import os
 import pickle
+import time
 import warnings
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -15,7 +17,7 @@ from uuid import UUID
 import joblib
 import pandas as pd
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sklearn.ensemble import HistGradientBoostingRegressor
@@ -36,8 +38,29 @@ from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer
 from .validator import validate_omni
 
 
-def cargar_modelo(ruta: Path, columnas=ENTRADAS_MODELO):
-    contenido = ruta.read_bytes()
+_peticiones_post: dict[str, deque] = defaultdict(deque)
+
+
+def limite_post(peticion: Request):
+    """Límite de tasa por IP para los POST públicos (ventana deslizante en memoria,
+    por proceso; en un despliegue gratuito de una instancia es la medida proporcionada).
+    KP_LIMITE_POST peticiones por KP_VENTANA_POST_S segundos."""
+    limite = int(os.getenv("KP_LIMITE_POST", "20"))
+    ventana = int(os.getenv("KP_VENTANA_POST_S", "600"))
+    ahora = time.monotonic()
+    ip = peticion.client.host if peticion.client else "desconocido"
+    cola = _peticiones_post[ip]
+    while cola and ahora - cola[0] > ventana:
+        cola.popleft()
+    if len(cola) >= limite:
+        raise HTTPException(429, "Demasiadas peticiones seguidas; prueba de nuevo en unos minutos.",
+                            headers={"Retry-After": str(ventana)})
+    cola.append(ahora)
+
+
+def cargar_modelo(ruta: Path, columnas=ENTRADAS_MODELO, contenido: bytes | None = None):
+    if contenido is None:
+        contenido = ruta.read_bytes()
     with warnings.catch_warnings():
         warnings.simplefilter("error", InconsistentVersionWarning)
         modelo = joblib.load(io.BytesIO(contenido))
@@ -97,10 +120,10 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         "KP_OPERATIVE_MODEL_PATH", str(carpeta_evaluacion / "modelo_operativo.joblib")
     ))
 
-    def cargar(ruta, columnas, metodo):
+    def cargar(ruta, columnas, metodo, contenido=None):
         info = {"estado": "no_disponible", "version": None, "metodo": metodo}
         try:
-            modelo, version = cargar_modelo(ruta, columnas)
+            modelo, version = cargar_modelo(ruta, columnas, contenido)
             LOG.info("Modelo %s cargado: %s", metodo, version)
             return modelo, info | {
                 "estado": "cargado", "version": version, "tipo": "HistGradientBoostingRegressor",
@@ -163,24 +186,26 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         ruta_b = Path(ruta_tormentas or os.getenv("KP_STORM_MODEL_PATH",
                                                  str(carpeta_evaluacion / MODELOS["kp_viento_solar"]["archivo"])))
         def validar_metadatos(ruta):
-            """Coteja el hash y el corte ANTES de deserializar el Joblib."""
+            """Coteja el hash y el corte ANTES de deserializar el Joblib; devuelve
+            (corte, bytes) para deserializar exactamente lo verificado."""
             try:
+                contenido = ruta.read_bytes()
                 metadatos = json.loads(ruta.with_suffix(".json").read_text(encoding="utf-8"))
-                if metadatos["sha256_modelo"] != hashlib.sha256(ruta.read_bytes()).hexdigest():
+                if metadatos["sha256_modelo"] != hashlib.sha256(contenido).hexdigest():
                     raise ValueError("El umbral no corresponde al modelo.")
                 corte = metadatos["corte_tormenta"]
                 if type(corte) not in (int, float) or not 0 <= corte <= 9:
                     raise ValueError("Corte inválido.")
-                return corte
+                return corte, contenido
             except (OSError, ValueError, KeyError, TypeError):
-                return None
+                return None, None
 
         def cargar_mixto(ruta, columnas, tipo):
-            corte = validar_metadatos(ruta)
+            corte, contenido = validar_metadatos(ruta)
             if corte is None:
                 return None, {"estado": "no_disponible", "version": None, "metodo": tipo,
                               "motivo": "metadatos_no_validos"}, None
-            modelo, info = cargar(ruta, columnas, tipo)
+            modelo, info = cargar(ruta, columnas, tipo, contenido)
             return modelo, info, corte if modelo is not None else None
 
         modelo_b, info_b, app.state.corte_tormentas = cargar_mixto(
@@ -222,12 +247,21 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
 
     @app.get("/api/modelos")
     def modelos():
-        return {"defecto": MODELO_DEFECTO, "modelos": [
-            {"id": clave, "nombre": valor["nombre"], "experimental": valor["experimental"],
-             "estado": elegir(clave)[1]["estado"]} for clave, valor in MODELOS.items()]}
+        salida = {"defecto": MODELO_DEFECTO, "modelos": []}
+        for clave, valor in MODELOS.items():
+            info = elegir(clave)[1]
+            entrada = {"id": clave, "nombre": valor["nombre"], "experimental": valor["experimental"],
+                       "estado": info["estado"], "sha256": info["version"]}
+            if clave == "kp_viento_solar":
+                entrada |= {"sha256_viento": info.get("version_viento"),
+                            "sha256_respaldo": app.state.info_fallback["version"],
+                            "corte_tormenta": app.state.corte_tormentas,
+                            "corte_respaldo": app.state.corte_fallback}
+            salida["modelos"].append(entrada)
+        return salida
 
     @app.post("/api/pronostico")
-    def pronostico(modelo: str | None = None, model: str | None = None):
+    def pronostico(modelo: str | None = None, model: str | None = None, _: None = Depends(limite_post)):
         # "model" queda como alias heredado del parámetro en español "modelo".
         try:
             return emitir(modelo or model or MODELO_DEFECTO)
@@ -247,7 +281,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                            ahora - pd.Timedelta(days=dias), ahora)
 
     @app.post("/api/pronosticos/{identificador}/observacion")
-    def actualizar_observacion(identificador: UUID):
+    def actualizar_observacion(identificador: UUID, _: None = Depends(limite_post)):
         ruta = carpeta_auditoria / "directo" / f"{identificador.hex}.json"
         if not ruta.is_file():
             raise HTTPException(404, "No existe ese pronóstico.")
@@ -298,7 +332,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         return {"serie": json.loads(serie.to_json(orient="records"))}
 
     @app.post("/api/historico")
-    def historico(dia: date):
+    def historico(dia: date, _: None = Depends(limite_post)):
         resultado = {"modo": "historico", "fuente": "NASA OMNI2 horario",
                      "modelo": app.state.info, "dia": dia.isoformat(), "serie": []}
         if app.state.modelo is None:

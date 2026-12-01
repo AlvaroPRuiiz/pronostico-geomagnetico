@@ -27,10 +27,18 @@ R = pd.DataFrame(rows); suf = f"_purga{int(PURGA/pd.Timedelta(hours=1))}h" if PU
 R.to_csv(f"v51_fronteras{suf}.csv", index=False)
 print("folds verificados:", len(R), "(esperado 144)", "margen minimo ajuste->val", R.margen_ajuste_a_val_h.min(), "val->test", R.margen_val_a_test_h.min())
 assert len(R) == 144
-# unir con tabla de folds (cortes, positivos, REC70_con_respaldo)
-f = pd.concat(pd.read_csv(p) for p in sorted(__import__("glob").glob("hor4_folds_L?.csv") + __import__("glob").glob("hor4_folds_L??.csv")) if "hpo" not in p and "purga" not in p)
+# unir con tabla de folds (cortes, positivos, REC70_con_respaldo) DE LA MISMA VARIANTE:
+# en modo purga los CSV de folds llevan el sufijo _purga24h; usarlos, no los de la corrida base.
+import glob as _glob
+suf_glob = f"_purga{int(PURGA/pd.Timedelta(hours=1))}h" if PURGA else ""
+pat = sorted(_glob.glob(f"hor4_folds_L?{suf_glob}.csv") + _glob.glob(f"hor4_folds_L??{suf_glob}.csv"))
+pat = [p for p in pat if "hpo" not in p]
+assert len(pat) == 6, f"se esperaban 6 CSV de folds de la variante '{suf_glob or 'base'}': {pat}"
+f = pd.concat(pd.read_csv(p) for p in pat)
 f["modelo"] = f.modelo.replace({"m": "mixto", "k": "kp_solo", "p": "persistencia"})
 f["REC70_con_respaldo"] = ~f.rec70_alcanzable   # True = ningun corte alcanza recall 0,70 en validacion: se usa el corte de reserva 2,5
 f = f[["L", "anio", "modelo", "positivos_val", "corte_f1", "corte_rec", "REC70_con_respaldo"]]
-out = R.merge(f, on=["L", "anio", "modelo"], how="left"); out.to_csv(f"v51_folds_completo{suf}.csv", index=False)
+out = R.merge(f, on=["L", "anio", "modelo"], how="left", validate="1:1")
+assert len(out) == 144 and out.REC70_con_respaldo.notna().all(), "union incompleta: faltan claves de folds"
+out.to_csv(f"v51_folds_completo{suf}.csv", index=False)
 print(out.groupby(["L", "modelo"]).REC70_con_respaldo.sum().unstack().to_string())

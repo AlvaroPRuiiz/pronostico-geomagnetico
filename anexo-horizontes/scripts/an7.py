@@ -11,11 +11,29 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]  # raiz del repositorio
 sys.path.insert(0, str(RAIZ))
 from src.pronostico_geomagnetico.evaluacion import leer_wdc
+if len(sys.argv) > 1 and sys.argv[1] == "selftest":
+    # Caso sintetico con hueco: un bloque de tormenta sin prediccion cuenta como
+    # 'sin prediccion' en B (nunca como no tormenta ni como sin alerta) y queda fuera de A.
+    idx = pd.date_range("2024-01-01", periods=4, freq="3h", tz="UTC")
+    p = pd.Series([6.0, np.nan, 1.0, 7.0], index=idx)  # 2.0 bloque: tormenta sin prediccion
+    a = (p >= pd.Series(5.0, index=idx)).astype(float).where(p.notna())
+    pos = pd.Series([True, True, False, True], index=idx)
+    tp = int(((a == 1) & pos).sum()); fn_pred = int(((a == 0) & pos).sum()); fn_abst = int((a.isna() & pos).sum())
+    assert (tp, fn_pred, fn_abst) == (2, 0, 1), (tp, fn_pred, fn_abst)
+    assert tp / pos.sum() < tp / (tp + fn_pred)  # abstencion < condicionado
+    assert len(idx[a.notna()]) == 3  # A excluye el hueco
+    print("selftest an7 OK: hueco = sin prediccion en B, excluido de A, denominadores explicitos")
+    raise SystemExit(0)
+
 Ls = [0, 3, 6, 9, 12, 24]
 D = {L: pd.read_csv(f"hor4_L{L}.csv", index_col=0, parse_dates=True) for L in Ls}
+# Interseccion explicita: observacion presente, predicciones y cortes validos de las tres
+# politicas en los 6 horizontes (un corte ausente nunca cuenta como 'sin alerta').
+COLS_OK = ["obs", "mixto", "fallback", "pers", "c_f1_m", "c_rec_m", "c_f1_k", "c_rec_k", "c_f1_p", "c_rec_p"]
 com = None
 for d in D.values():
-    s = d.index[d.mixto.notna()]; com = s if com is None else com.intersection(s)
+    s = d.index[d[COLS_OK].notna().all(axis=1)]; com = s if com is None else com.intersection(s)
+assert len(com) == 21298, f"indice comun inesperado: {len(com)}" 
 kp = pd.concat([leer_wdc((Path(os.environ.get("KP_RAW_DIR", RAIZ / "data" / "raw"))/f"Kp_def{y}.wdc").read_text(), y) for y in range(2018, 2027)]).sort_index().asfreq("3h")
 kp = kp[kp.index >= pd.Timestamp("2019-01-01", tz="UTC")]
 obs_ok = kp.notna(); nan_kp = int((~obs_ok).sum())
@@ -69,3 +87,4 @@ A = pd.DataFrame(A).round(4); Bt = pd.DataFrame(Bt).round(4)
 A.to_csv("v51_A_condicionada.csv", index=False); Bt.to_csv("v51_B_politica_completa.csv", index=False)
 pd.set_option("display.width", 250)
 print(A[(A.L.isin([3, 6, 24]))].to_string()); print(Bt[(Bt.L.isin([3, 6, 24]))].to_string())
+
