@@ -342,14 +342,14 @@ Las cuentas y los paneles privados no forman parte del repositorio.
 
 ### Comparación de modelos
 
-El selector conserva **Gradient boosting (clase)** como opción por defecto,
-con sus tres retardos GFZ de 6, 9 y 12 h y el artefacto ya evaluado. La opción
-**Kp + viento solar (mixto experimental)** usa una regresión HGB con Kp pasado,
-calendario y viento cuando está completo. Si falta viento o falla NOAA, cambia
-a **Kp ampliado (sin viento)**, con aviso visible y nombre registrado. No
-sustituye datos ausentes ni presenta ese resultado como una emisión con viento.
-Si también falta Kp, se abstiene. La tarea del servidor sigue emitiendo solo
-con el modelo de clase; el selector afecta a las consultas de la pestaña.
+El modelo por defecto es **Kp + viento solar (mixto experimental)**: una
+regresión HGB con Kp pasado, calendario y viento cuando está completo. Si
+falta viento o falla NOAA, cambia a **Kp ampliado (sin viento)**, con aviso
+visible y nombre registrado. No sustituye datos ausentes ni presenta ese
+resultado como una emisión con viento. Si también falta Kp, se abstiene. La
+opción **Gradient boosting (clase)**, con sus tres retardos GFZ de 6, 9 y 12 h
+y el artefacto ya evaluado, sigue seleccionable en el desplegable. La emisión
+automática del servidor y de la pestaña usa el modelo por defecto.
 
 | Decisión | Motivo y control |
 | --- | --- |
@@ -528,7 +528,7 @@ limitaciones abiertas se listan al final como pendientes, no como aceptadas.
 | Ventanas de ajuste y validación temporales | práctica + empírica | Nada de futuro en el ajuste; el corte se elige en validación, no en test. Clase: ajuste 2021–2022, validación 2023. Mixto: ajuste anterior a 2024, validación 2024–2025. Los años ya explorados no se presentan como test intacto (contaminación adaptativa declarada). |
 | Cortes 4,3 y 3,9 por F1 en validación | empírica | Tabla de búsqueda completa arriba, sobre las predicciones congeladas de validación: argmax claro con el artefacto fijado. La selección es por F1 porque interesa el equilibrio aciertos/falsas alarmas, no solo acertar calma. |
 | Respaldo sin viento declarado | práctica (honestidad operativa) | NOAA en vivo llega con retraso y exige 60/60 minutos por hora. Ante la duda se declara el modo y se registra con su propio nombre, nunca se presenta como emisión con viento. Retrospectivamente fueron 660 de 22.888 bloques. |
-| Emisión automática solo con el modelo de clase | práctica (estabilidad) | La clase solo necesita GFZ; el mixto depende de la cobertura NOAA en vivo y queda como opción manual medida aparte. Reevaluable si la cobertura mejora. |
+| Emisión automática con el modelo mixto | decisión del autor (1 dic 2026) | El mixto es el modelo por defecto y el de la emisión automática; si el viento en vivo llega incompleto emite el respaldo solo-Kp declarándolo. El modelo de clase queda seleccionable en el desplegable. |
 | Despliegue en capa gratuita con pings externos | práctica (coste cero) | Requisito del proyecto. A cambio: disco efímero (el registro se pierde al reiniciar), arranque en frío y despliegue manual. |
 | Hash de artefactos verificado antes de deserializar | práctica (integridad) | Un hash distinto invalida el artefacto antes de cargarlo, y el corte viaja en metadatos cotejados con ese hash. |
 
@@ -590,9 +590,9 @@ como «degradado», la web lo deshabilita igualmente y la emisión mixta se abst
 cuando falta el componente con viento. Los
 endpoints `/api/pronostico` y `/api/seguimiento` aceptan el parámetro `modelo`
 (`model` se mantiene como alias heredado) y rechazan modelos desconocidos con
-422. La emisión automática del servidor y de la pestaña usa siempre el modelo
-de clase: el sistema mixto solo emite a petición (botón o cambio de selector),
-así que su seguimiento depende de consultas manuales y, como todo el registro,
+422. La emisión automática del servidor y de la pestaña usa el modelo por
+defecto (el mixto, con su respaldo declarado); el modelo de clase emite a
+petición (botón o cambio de selector). Como todo el registro, el seguimiento
 desaparece con el disco efímero del plan gratuito. Estos endpoints no llevan
 autenticación: son de solo estimación y consulta pública, sin datos personales.
 Como protección proporcionada para un despliegue gratuito, los POST llevan un

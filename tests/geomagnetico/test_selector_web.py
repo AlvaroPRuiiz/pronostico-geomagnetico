@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from src.pronostico_geomagnetico.fuentes import MAG, VIENTO
-from src.pronostico_geomagnetico.modelos import MODELO_DEFECTO
+from src.pronostico_geomagnetico.modelos import MODELO_CLASE, MODELO_DEFECTO
 from src.pronostico_geomagnetico.operativo import COLUMNAS_KP
 from src.pronostico_geomagnetico.tormentas import COLUMNAS_TORMENTAS
 from src.pronostico_geomagnetico.web import crear_app
@@ -70,7 +70,7 @@ def test_api_modelos_refleja_artefactos_cargados(artefactos):
         r = cliente.get("/api/modelos").json()
         assert r["defecto"] == MODELO_DEFECTO
         estados = {m["id"]: m["estado"] for m in r["modelos"]}
-        assert estados == {MODELO_DEFECTO: "cargado", "kp_viento_solar": "cargado"}
+        assert estados == {MODELO_CLASE: "cargado", MODELO_DEFECTO: "cargado"}
 
 
 def test_arranque_sin_artefactos_mixtos_deja_opcion_no_disponible(tmp_path):
@@ -82,10 +82,10 @@ def test_arranque_sin_artefactos_mixtos_deja_opcion_no_disponible(tmp_path):
     with TestClient(app) as cliente:
         estados = {m["id"]: m["estado"] for m in cliente.get("/api/modelos").json()["modelos"]}
         assert estados["kp_viento_solar"] == "no_disponible"
-        assert estados[MODELO_DEFECTO] == "cargado"
+        assert estados[MODELO_CLASE] == "cargado"
         r = cliente.post("/api/pronostico?modelo=kp_viento_solar").json()
         assert r["estado"] == "sin_pronostico" and r["modelo_id"] == "kp_viento_solar"
-        assert cliente.post("/api/pronostico").json()["estado"] == "emitido"
+        assert cliente.post("/api/pronostico?modelo=gradient_boosting").json()["estado"] == "emitido"
 
 
 @pytest.mark.parametrize("metadatos", [
@@ -105,7 +105,7 @@ def test_metadatos_invalidos_descartan_artefacto(tmp_path, metadatos):
     with TestClient(app) as cliente:
         modelos = {m["id"]: m for m in cliente.get("/api/modelos").json()["modelos"]}
         assert modelos["kp_viento_solar"]["estado"] == "no_disponible"
-        assert modelos[MODELO_DEFECTO]["estado"] == "cargado"
+        assert modelos[MODELO_CLASE]["estado"] == "cargado"
 
 
 def test_modelo_desconocido_es_422(artefactos):
@@ -117,14 +117,14 @@ def test_modelo_desconocido_es_422(artefactos):
 def test_alias_model_heredado_sigue_funcionando(artefactos):
     with TestClient(app_completa(artefactos)) as cliente:
         r = cliente.post("/api/pronostico?model=gradient_boosting").json()
-        assert r["estado"] == "emitido" and r["modelo_id"] == MODELO_DEFECTO
+        assert r["estado"] == "emitido" and r["modelo_id"] == MODELO_CLASE
 
 
 def test_seguimiento_separado_por_modelo_con_recuento_de_modos(artefactos):
     with TestClient(app_completa(artefactos)) as cliente:
         mixto = cliente.post("/api/pronostico?modelo=kp_viento_solar").json()
         assert mixto["estado"] == "emitido" and mixto["modo_modelo"] == "kp_viento_solar"
-        assert cliente.post("/api/pronostico").json()["estado"] == "emitido"
+        assert cliente.post("/api/pronostico?modelo=gradient_boosting").json()["estado"] == "emitido"
         base = cliente.get("/api/seguimiento?modelo=gradient_boosting&dias=30").json()
         assert base["emisiones"] == 1 and base["modos"] == {}
         sel = cliente.get("/api/seguimiento?modelo=kp_viento_solar&dias=30").json()
@@ -133,17 +133,18 @@ def test_seguimiento_separado_por_modelo_con_recuento_de_modos(artefactos):
         assert sel["serie"][0]["nombre_modelo_usado"] == "Kp + viento solar (experimental)"
 
 
-def test_emision_automatica_usa_solo_el_modelo_de_clase(artefactos, monkeypatch):
+def test_emision_automatica_usa_el_modelo_por_defecto(artefactos, monkeypatch):
     from src.pronostico_geomagnetico import web
 
     def inesperado(*args, **kwargs):
-        pytest.fail("El ciclo automático no debe usar el sistema mixto.")
+        pytest.fail("El ciclo automático no debe usar el modelo de clase.")
 
-    monkeypatch.setattr(web, "emitir_tormentas", inesperado)
+    monkeypatch.setattr(web, "emitir_kp", inesperado)
     with TestClient(app_completa(artefactos)) as cliente:
         assert cliente.get("/api/modelos").json()["modelos"][1]["estado"] == "cargado"
         r = asyncio.run(cliente.app.state.emision_automatica())
         assert r["estado"] == "emitido" and r["modelo_id"] == MODELO_DEFECTO
+        assert r["modo_modelo"] == "kp_viento_solar"
 
 
 def test_assets_usan_api_modelos_y_parametro_en_espanol(tmp_path):
@@ -162,7 +163,7 @@ def test_estado_degradado_sin_respaldo(artefactos):
     with TestClient(app_completa(artefactos)) as cliente:
         estados = {m["id"]: m["estado"] for m in cliente.get("/api/modelos").json()["modelos"]}
         assert estados["kp_viento_solar"] == "degradado"
-        assert estados[MODELO_DEFECTO] == "cargado"
+        assert estados[MODELO_CLASE] == "cargado"
 
 
 def test_estado_degradado_sin_viento_se_abstiene(artefactos):
@@ -180,7 +181,7 @@ def test_estado_degradado_sin_viento_se_abstiene(artefactos):
 def test_api_modelos_expone_sha256_y_cortes(artefactos):
     with TestClient(app_completa(artefactos)) as cliente:
         modelos = {m["id"]: m for m in cliente.get("/api/modelos").json()["modelos"]}
-        assert modelos[MODELO_DEFECTO]["sha256"] == sha256(
+        assert modelos[MODELO_CLASE]["sha256"] == sha256(
             artefactos["operativo"].read_bytes()).hexdigest()
         mixto = modelos["kp_viento_solar"]
         assert mixto["sha256_viento"] == sha256(artefactos["tormentas"].read_bytes()).hexdigest()
