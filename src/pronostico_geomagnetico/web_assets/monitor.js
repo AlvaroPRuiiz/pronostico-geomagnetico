@@ -8,6 +8,16 @@ const numero = (valor, decimales = 2) => valor == null ? "—" : Number(valor).t
 const fecha = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", day: "numeric", month: "short",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const sello = marca => marca ? marca.slice(0, 19).replace("T", " ") + " UTC" : "—";
+// Tabla fija de rangos, calibrada solo con validación (2024-2025): en el 80 %
+// de los bloques con previsión en cada tramo, el Kp real quedó dentro del rango.
+const RANGOS_RIESGO = [
+  { desde: 4, hasta: 4.5, bajo: 2.67, alto: 5.67 },
+  { desde: 4.5, hasta: 5, bajo: 3.33, alto: 6.67 },
+  { desde: 5, hasta: 6, bajo: 3, alto: 7 },
+  { desde: 6, hasta: Infinity, bajo: 4.33, alto: 8.67 },
+];
+const tramoRiesgo = kp => typeof kp === "number" && kp >= 4
+  ? RANGOS_RIESGO.find(t => kp >= t.desde && kp < t.hasta) : null;
 const intervalo = (inicio, fin) => inicio && fin
   ? fecha.format(new Date(inicio)) + " – " + fecha.format(new Date(fin)) + " UTC" : "—";
 const horasMinutos = segundos => {
@@ -217,6 +227,12 @@ function mostrarDirecto(r) {
   const sinViento = r.modo_modelo === "kp_ampliado";
   texto("nota-ventana", "B es el próximo bloque completo. Entradas: Kp de bloques cerrados y viento solar de L1 en vivo." +
     (sinViento ? " Ahora mismo el viento no llega completo: respaldo con Kp ampliado." : ""));
+  // La línea de riesgo solo aparece con previsión vigente de 4 o más: mismo
+  // sitio y estilo que la nota de la ventana, sin elementos nuevos.
+  const tramo = valido ? tramoRiesgo(r.kp_previsto) : null;
+  el("nota-riesgo").hidden = !tramo;
+  if (tramo) texto("nota-riesgo-texto", "con una previsión como esta, en 2024-2025 el Kp real quedó entre " +
+    numero(tramo.bajo, 1) + " y " + numero(tramo.alto, 1) + " el 80 % de las veces.");
   badge("estado-pronostico", valido ? "Emitido" : "Sin pronóstico", valido ? "bueno" : "aviso");
   texto("kp-operativo", numero(r.kp_previsto));
   texto("intervalo", intervalo(r.objetivo_inicio, r.objetivo_fin));
@@ -247,6 +263,7 @@ function mostrarDirecto(r) {
       texto("anticipo", "—");
       marcador.hidden = true;
       marcador.parentElement.style.setProperty("--kp-position", "0%");
+      el("nota-riesgo").hidden = true;
       el("mensaje-pronostico").dataset.estado = "aviso";
       texto("mensaje-pronostico", "El intervalo mostrado ya empezó. Se calculará el próximo en cuanto GFZ publique el bloque cerrado.");
     }, Math.max(0, Date.parse(r.objetivo_inicio) - Date.now()));

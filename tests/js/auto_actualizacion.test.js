@@ -75,5 +75,12 @@ const avanzar = async hasta => {
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
   assert.strictEqual(emisiones(), antesRelanzar + 2, "la consulta y la marcada emiten una vez cada una");
   assert.ok(!llamadas.some(l => l.startsWith("POST /api/pronostico?")), "y nunca fijan modelo en la URL");
+
+  // La línea de riesgo solo existe desde previsto 4 y sigue la tabla fija calibrada en validación.
+  assert.strictEqual(vm.runInContext("tramoRiesgo(3.9)", contexto), null, "por debajo de 4 no hay zona de riesgo");
+  assert.strictEqual(vm.runInContext("[tramoRiesgo(4).bajo, tramoRiesgo(4).alto].join('/')", contexto), "2.67/5.67",
+    "el primer tramo usa el rango calibrado en validación");
+  assert.strictEqual(vm.runInContext("[tramoRiesgo(9).bajo, tramoRiesgo(9).alto].join('/')", contexto), "4.33/8.67",
+    "el tramo máximo llega hasta Kp 9");
   console.log("ok");
 })().catch(e => { console.error(e); process.exit(1); });
