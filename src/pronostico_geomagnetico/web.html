@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b9c7c1">
+  <meta name="description" content="Estimación y seguimiento del índice geomagnético Kp por bloques UTC.">
+  <title>Monitor Kp · Vigilancia geomagnética</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/monitor.css">
+  <script src="/assets/monitor.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <a class="brand" href="#directo">
+        <svg class="brand-mark" viewBox="0 0 100 48" aria-hidden="true" fill="none" focusable="false">
+          <g stroke="currentColor" stroke-width=".95">
+            <path d="M50 24C28-9 4 0 4 24S28 57 50 24C72-9 96 0 96 24S72 57 50 24Z"/>
+            <path d="M50 24C31 2 15 9 15 24S31 46 50 24C69 2 85 9 85 24S69 46 50 24Z"/>
+            <path d="M50 24C35 11 25 14 25 24S35 37 50 24C65 11 75 14 75 24S65 37 50 24Z"/>
+            <path d="M50 24C51 9 54 6 63 1M50 24C49 39 46 42 37 47M50 24C44 9 40 6 30 1M50 24C56 39 60 42 70 47"/>
+          </g><circle cx="50" cy="24" r="4" fill="currentColor"/>
+        </svg><span class="brand-word">MONITOR Kp</span>
+      </a>
+      <nav aria-label="Secciones">
+        <a href="#directo">Directo</a><a href="#observado">Observado</a><a href="#evaluacion">Evaluación</a>
+      </nav>
+      <div class="mast-side">
+        <time id="reloj-utc" class="utc-clock" datetime="">--:--:-- Madrid · --:--:-- UTC</time>
+        <span id="salud" class="badge" role="status">Comprobando servicio</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" id="directo" aria-labelledby="titulo">
+      <div class="hero-head">
+        <p class="eyebrow">Boletín geomagnético</p>
+        <h1 id="titulo">Vigilancia geomagnética</h1>
+        <p class="lede">Estimación del índice planetario Kp para el próximo bloque completo de tres horas UTC, con seguimiento de cada emisión frente a la observación de GFZ. Se actualiza sola al cerrar cada bloque.</p>
+        <button id="actualizar" class="primary" type="button">Actualizar y pronosticar</button>
+      </div>
+
+      <div class="hero-grid">
+        <article class="panel forecast" aria-label="Pronóstico del próximo bloque">
+          <header class="panel-head">
+            <h2 class="eyebrow">Próximo bloque UTC</h2>
+            <span id="estado-pronostico" class="badge" role="status">Sin consultar</span>
+          </header>
+          <div class="prediction">
+            <div class="prediction-readout"><strong id="kp-operativo">—</strong>
+              <span class="prediction-caption">Kp previsto <small>Escala de 0 a 9</small></span>
+            </div>
+            <!-- Esquema ilustrativo, no representa una medición ni un pronóstico. -->
+            <figure class="magnetosphere-figure">
+            <svg class="magnetosphere" viewBox="0 0 380 230" fill="none" aria-hidden="true" focusable="false">
+              <g class="field-lines" stroke="currentColor" stroke-width=".9" vector-effect="non-scaling-stroke">
+                <path d="M132 7C-14 38-14 186 132 222" stroke-dasharray="7 6"/>
+                <path d="M106 102C65 54 15 64 14 113S65 174 106 128"/>
+                <path d="M106 101C74 27 0 72 0 115S74 200 106 129"/>
+                <path d="M107 104C79 79 39 80 39 115S79 151 107 126"/>
+                <path d="M108 105C86 89 60 92 60 115S86 139 108 125"/>
+                <path d="M111 103C92 71 91 33 130 50S164 92 125 106"/>
+                <path d="M111 128C92 159 91 197 130 180S164 138 125 124"/>
+                <path d="M121 103C176 39 273 23 380 19"/>
+                <path d="M121 107C193 67 270 65 380 77"/>
+                <path d="M124 110C177 87 247 89 366 106"/>
+                <path d="M124 120C177 143 247 141 366 124"/>
+                <path d="M121 123C193 163 270 165 380 153"/>
+                <path d="M121 127C176 191 273 207 380 211"/>
+                <path d="M125 105C184 71 245 78 257 102S223 153 173 143C151 138 135 132 125 125"/>
+                <path d="M125 109C162 88 195 94 195 115S162 142 125 121"/>
+                <path d="M125 111C145 102 156 104 156 115S145 128 125 119"/>
+                <path d="M111 99C64 32 24 18 0 7M111 131C64 198 24 212 0 223"/>
+                <path d="M113 98C87 35 70 16 58 0M113 132C87 195 70 214 58 230"/>
+                <path d="M125 102C183 32 284 18 380 8M125 128C183 198 284 212 380 222"/>
+                <path d="M124 104C184 50 279 36 380 33M124 126C184 180 279 194 380 197"/>
+                <path d="M124 106C186 59 279 47 380 47M124 124C186 171 279 183 380 183"/>
+                <path d="M124 108C187 75 280 80 380 91M124 122C187 155 280 150 380 139"/>
+              </g>
+              <g class="earth" transform="translate(116 115)">
+                <circle r="20" fill="#344f52" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M-12 -16-6 -17-1 -11-4 -6 0 -4 3 1-1 5-5 4-7 -1-12 -5-15 -9Z M1 1 7 0 12 5 8 10 5 17 1 14-1 8Z M5 -17 12 -14 17 -8 16 -2 12 -1 7 -6 2 -7Z" fill="currentColor" opacity=".78"/>
+              </g>
+            </svg>
+            <figcaption>Esquema ilustrativo</figcaption>
+            </figure>
+          </div>
+          <div class="scale" aria-hidden="true">
+            <div class="scale-threshold"></div>
+            <div id="marcador" class="scale-marker" hidden><span id="marcador-valor"></span></div>
+          </div>
+          <div class="scale-labels" aria-hidden="true">
+            <span style="--tick:0">0</span><span style="--tick:1">1</span><span style="--tick:2">2</span>
+            <span style="--tick:3">3</span><span style="--tick:4">4</span><span style="--tick:5" class="threshold-label">5<small>Tormenta</small></span>
+            <span style="--tick:6">6</span><span style="--tick:7">7</span><span style="--tick:8">8</span><span style="--tick:9">9</span>
+          </div>
+          <div class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
+            <div class="window-label">Bloques de entrada</div>
+            <div class="window-label">Bloque abierto</div>
+            <div class="window-label">Objetivo</div>
+            <div class="window-input"><span>B−9 h</span><span>B−6 h</span><span>Viento L1</span></div>
+            <div class="window-open">Excluido</div>
+            <div class="window-target">B a B+3 h</div>
+          </div>
+          <p id="nota-ventana" class="diagram-note">B es el inicio del próximo bloque UTC completo.</p>
+          <p id="nota-riesgo" class="diagram-note" hidden><strong>Zona de riesgo:</strong> <span id="nota-riesgo-texto"></span></p>
+        </article>
+
+        <div class="side-stack">
+          <article class="panel side">
+            <header class="panel-head">
+              <h2 class="eyebrow">Datos de entrada</h2>
+              <span id="cobertura" class="badge">—</span>
+            </header>
+            <dl class="facts">
+              <div><dt>Fuente</dt><dd id="fuente">GFZ Potsdam · observatorios terrestres</dd></div>
+              <div><dt>Ventana de entrada</dt><dd id="ventana">—</dd></div>
+              <div id="fila-viento" hidden><dt>Ventana de viento</dt><dd id="ventana-viento">—</dd></div>
+              <div><dt>Recepción en la app</dt><dd id="recepcion">—</dd></div>
+              <div id="fila-edad"><dt>Desde el último cierre disponible</dt><dd id="edad">—</dd></div>
+            </dl>
+            <details id="mediciones" hidden><summary>Ver valores usados</summary><ul id="lista-mediciones"></ul></details>
+          </article>
+          <article class="panel side">
+            <header class="panel-head"><h2 class="eyebrow">Último Kp cerrado</h2></header>
+            <p id="obs-ultimo" class="muted" role="status">Consulta el índice observado por GFZ.</p>
+            <button id="ultimo" class="secondary" type="button">Consultar GFZ</button>
+          </article>
+        </div>
+      </div>
+      <div class="forecast-meta" aria-label="Detalles del pronóstico">
+          <dl class="times">
+            <div><dt>Intervalo objetivo</dt><dd id="intervalo">—</dd></div>
+            <div><dt>Anticipación al inicio</dt><dd id="anticipo">—</dd></div>
+            <div><dt>Emisión</dt><dd id="emision">—</dd></div>
+          </dl>
+          <p id="mensaje-pronostico" class="notice" role="status">Consulta los últimos bloques cerrados de GFZ para calcular una estimación.</p>
+      </div>
+    </section>
+
+    <section class="section" id="seguimiento" aria-labelledby="seg-titulo">
+      <div class="section-head">
+        <h2 id="seg-titulo" class="section-title">Seguimiento operativo</h2>
+        <p id="resumen-operativo" class="muted" role="status">Cargando registro…</p>
+      </div>
+      <div class="section-tools">
+        <div class="filters"><label for="rango-operativo">Periodo UTC</label>
+          <select id="rango-operativo"><option value="1">1 día</option><option value="7" selected>7 días</option><option value="30">30 días</option></select>
+        </div>
+      </div>
+      <div class="legend" aria-label="Series"><span class="fit">Previsto</span><span class="obs">Observado</span><span class="ref">Persistencia</span></div>
+      <div id="operativa" class="chart" data-grafica="linea"></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla con desplazamiento horizontal">
+        <table aria-label="Pronósticos emitidos">
+          <thead><tr><th scope="col">Bloque UTC</th><th scope="col">Previsto</th><th scope="col">Persistencia</th><th scope="col">Observado</th><th scope="col">Error abs.</th><th scope="col">Observación GFZ</th></tr></thead>
+          <tbody id="tabla-operativa"></tbody>
+        </table>
+        <p class="scroll-hint" aria-hidden="true">Desliza o usa las flechas para ver todas las columnas</p>
+      </div>
+      <p id="mensaje-seguimiento" class="muted" role="status"></p>
+      <div id="metricas-operativas"></div>
+    </section>
+
+    <section class="section" id="observado" aria-labelledby="obs-titulo">
+      <div class="section-head">
+        <p class="eyebrow">Consulta</p>
+        <h2 id="obs-titulo" class="section-title">Kp observado de días anteriores</h2>
+        <p>Índice Kp medido por GFZ en bloques UTC ya cerrados. No es un pronóstico ni una reproducción del modelo: solo lo observado, provisional o definitivo.</p>
+      </div>
+      <form id="form-observado" class="controls">
+        <div class="filters"><label for="fecha-obs">Desde (UTC; el control usa el formato de tu navegador)</label><input id="fecha-obs" type="date" min="1932-01-01" required><span class="fecha-iso" id="fecha-obs-iso"></span></div>
+        <div class="filters"><label for="dias-obs">Ventana</label><select id="dias-obs"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>7 días</option><option value="14">14 días</option><option value="31">31 días</option></select></div>
+        <button class="secondary" type="submit">Consultar Kp observado</button>
+      </form>
+      <p id="estado-observado" class="notice" role="status">Elige una fecha y consulta GFZ.</p>
+      <div id="resultado-observado" hidden>
+        <div class="legend" aria-label="Series"><span class="obs">Observado</span></div>
+        <div id="grafica-observado" class="chart" data-grafica="linea"></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla con desplazamiento horizontal"><table aria-label="Kp observado por bloque"><thead><tr><th scope="col">Bloque UTC</th><th scope="col">Kp observado</th><th scope="col">Calidad</th></tr></thead><tbody id="tabla-observado"></tbody></table><p class="scroll-hint" aria-hidden="true">Desliza o usa las flechas para ver todas las columnas</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="evaluacion" aria-labelledby="eval-titulo">
+      <div class="section-head">
+        <p class="eyebrow">Validación</p>
+        <h2 id="eval-titulo" class="section-title">Evaluación retrospectiva</h2>
+        <p>Comparación con la persistencia bajo una regla fija de disponibilidad. Los archivos GFZ conservan versiones revisadas.</p>
+      </div>
+      <form id="form-evaluacion" class="controls">
+        <div class="filters"><label for="periodo-eval">Evaluación</label><select id="periodo-eval" required></select></div>
+        <div class="filters"><label for="fecha-eval">Desde (UTC; el control usa el formato de tu navegador)</label><input id="fecha-eval" type="date" required><span class="fecha-iso" id="fecha-eval-iso"></span></div>
+        <div class="filters"><label for="dias-eval">Ventana</label><select id="dias-eval"><option value="3">3 días</option><option value="7" selected>7 días</option><option value="14">14 días</option><option value="31">31 días</option></select></div>
+        <button class="secondary" type="submit">Ver periodo</button>
+      </form>
+      <p id="estado-evaluacion" class="notice" role="status">Cargando informe…</p>
+      <div class="charts">
+        <div class="chart-block"><h3>Evolución del Kp</h3><div class="legend"><span class="fit">Previsto</span><span class="obs">Observado</span><span class="ref">Persistencia</span></div><div id="eval-linea" class="chart" data-grafica="linea"></div></div>
+        <div class="chart-block"><h3>Observado frente a previsto</h3><div class="legend"><span class="fit">Modelo</span><span class="ref">Predicción perfecta</span></div><div id="eval-dispersion" class="chart" data-grafica="dispersion"></div></div>
+      </div>
+      <div class="evaluation-metrics" id="metricas-eval"></div>
+    </section>
+
+    <section class="section scope" aria-labelledby="alcance">
+      <div class="section-head">
+        <h2 id="alcance" class="section-title">Qué indica el Kp</h2>
+      </div>
+      <p class="scope-text">Resume la perturbación geomagnética global y da contexto para vigilar comunicaciones HF, navegación GNSS y operaciones espaciales. Una evaluación de un enlace, receptor o satélite concreto requiere datos locales y del sistema.</p>
+      <details class="scope-detail"><summary>Viento solar en L1 y alcance del modelo</summary>
+        <p>El NOAA SWPC mide campo magnético y plasma cerca de L1. El modelo operativo usa esa telemetría en vivo junto con el Kp de bloques ya cerrados; si el viento no llega completo, recurre al respaldo con Kp ampliado y lo declara.</p>
+        <button id="viento" type="button" class="secondary">Consultar cobertura NOAA</button>
+        <p id="estado-viento" role="status"></p>
+      </details>
+    </section>
+  </main>
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span>UTC · GFZ Potsdam CC BY 4.0 · NASA OMNI2 · NOAA SWPC</span>
+      <div><a href="/docs">API</a><a href="/health">Salud</a></div>
+    </div>
+  </footer>
+</body>
+</html>
