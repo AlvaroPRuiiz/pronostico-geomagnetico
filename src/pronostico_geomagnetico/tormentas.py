@@ -1,6 +1,7 @@
 """Entradas compartidas del modelo experimental Kp y viento solar."""
 
 import pandas as pd
+from concurrent.futures import ThreadPoolExecutor
 
 from .features import BLOQUE
 from .fuentes import MAG, VIENTO, _minutos
@@ -71,17 +72,24 @@ def matriz_tormentas(kp, viento, objetivos):
 def viento_recibido(descargar, reloj, objetivo):
     """Filtra calidad y satélite activo, empareja minuto a minuto y no rellena huecos."""
     recibos, valores, fuentes = {}, {}, {}
-    for nombre, url, campos, muestras in (
+    definiciones = (
         ("mag", MAG, ("bz_gsm",), "sample_size"),
         ("plasma", VIENTO, ("proton_density", "proton_speed"), "proton_sample_size"),
-    ):
-        filas = descargar(url)
+    )
+    # Las dos descargas son independientes: en paralelo la espera es la de la más lenta.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        crudos = list(pool.map(lambda d: descargar(d[1]), definiciones))
+    for (nombre, url, campos, muestras), filas in zip(definiciones, crudos):
         recibida = reloj()
         recibos[nombre] = recibida
         validos = _minutos(filas, recibida, campos, muestras)
+        # Parseo vectorizado: fecha a fecha dominaba el coste de la emisión.
+        fechas = pd.to_datetime(
+            [fila["time_tag"] if isinstance(fila["time_tag"], str) else None for fila in filas],
+            utc=True, errors="coerce",
+        )
         valores[nombre] = {}
-        for fila in filas:
-            fecha = pd.to_datetime(fila["time_tag"], utc=True, errors="coerce")
+        for fila, fecha in zip(filas, fechas):
             clave = (fecha.floor("min"), fila["source"]) if pd.notna(fecha) else None
             if clave in validos and fila["active"] is True:
                 valores[nombre][clave] = tuple(fila[c] for c in campos)

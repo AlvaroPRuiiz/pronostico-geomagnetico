@@ -147,13 +147,16 @@ def test_emision_automatica_usa_el_modelo_por_defecto(artefactos, monkeypatch):
         assert r["modo_modelo"] == "kp_viento_solar"
 
 
-def test_assets_usan_api_modelos_y_parametro_en_espanol(tmp_path):
+def test_assets_sin_selector_ni_parametro_de_modelo(tmp_path):
+    """La interfaz no ofrece elegir modelo: todo va al defecto del servidor."""
     with TestClient(crear_app(ruta_modelo=tmp_path / "no-existe")) as cliente:
         js = cliente.get("/assets/monitor.js").text
-        assert "/api/modelos" in js
-        assert "/api/pronostico?modelo=" in js
-        assert "&modelo=" in js
-        assert "modelo-elegido" in js
+        pagina = cliente.get("/").text
+        assert "/api/pronostico" in js
+        assert "modelo-elegido" not in js and "modelo-elegido" not in pagina
+        assert "nota-modelo" not in js and "nota-modelo" not in pagina
+        assert "modelo=" not in js
+        assert "/api/modelos" not in js
 
 
 def test_estado_degradado_sin_respaldo(artefactos):

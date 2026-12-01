@@ -175,7 +175,7 @@ def generar(carpeta, salida, carpeta_omni, modelo_omni, descargar):
         ("gfz2026", "Evaluación GFZ 2026", EVALUACION, evaluar_periodo(EVALUACION, nowcast, definitivo, modelo)),
     ]
     if modelo_omni.is_file():
-        periodos.append(("omni", "Proyecto II · OMNI 2024–2025", PROYECTO_II,
+        periodos.append(("omni", "OMNI 2024–2025", PROYECTO_II,
                          evaluar_omni(carpeta_omni, modelo_omni)))
 
     salida.mkdir(parents=True, exist_ok=True)
