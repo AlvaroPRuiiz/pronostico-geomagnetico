@@ -79,6 +79,9 @@ def main():
     parser.add_argument("--salida", type=Path, default=Path("data/processed"))
     parser.add_argument("--reusar-descargas", action="store_true",
                         help="Reutiliza los datos ya descargados en vez de bajarlos de nuevo")
+    parser.add_argument("--sin-verificar", action="store_true",
+                        help="No verifica los artefactos generados contra manifiesto.json "
+                             "(solo para experimentos; el build documentado sí verifica)")
     args = parser.parse_args()
     args.datos.mkdir(parents=True, exist_ok=True)
     args.salida.mkdir(parents=True, exist_ok=True)
@@ -169,6 +172,16 @@ def main():
     )
     print("Corte con viento:", corte_viento, "· corte sin viento:", corte_kp, flush=True)
     print("Artefactos en", args.salida, flush=True)
+    manifiesto = Path(__file__).resolve().parents[1] / "manifiesto.json"
+    if args.sin_verificar:
+        print("Verificación contra manifiesto.json omitida (--sin-verificar).", flush=True)
+    elif manifiesto.is_file():
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import manifiesto as verificador
+        if verificador.verificar() != 0:
+            print("BUILD FALLIDO: los artefactos generados no coinciden con el manifiesto.",
+                  flush=True)
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

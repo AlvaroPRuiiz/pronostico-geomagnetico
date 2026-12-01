@@ -16,7 +16,10 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 DATOS = RAIZ / "data" / "raw"
-ARTEFACTOS = sorted(RAIZ.glob("data/processed/**/modelo_*.joblib"))
+ARTEFACTOS = sorted((RAIZ / "data" / "processed").glob("modelo_*.joblib"))
+# Solo los artefactos que produce el build documentado (data/processed/, sin
+# subdirectorios): el comando experimental escribe copias idénticas en
+# data/processed/experimento/, cubiertas por los mismos hashes.
 
 
 def sha256(ruta: Path) -> str:
@@ -55,6 +58,14 @@ def verificar() -> int:
         ruta = RAIZ / nombre
         if not ruta.is_file() or sha256(ruta) != entrada["sha256"]:
             fallos.append(f"artefacto {nombre}")
+            continue
+        lado = ruta.with_suffix(".json")
+        meta = json.loads(lado.read_text(encoding="utf-8")) if lado.is_file() else {}
+        if "corte_tormenta" in entrada and meta.get("corte_tormenta") != entrada["corte_tormenta"]:
+            fallos.append(f"corte de {nombre} (lateral {meta.get('corte_tormenta')}, "
+                          f"esperado {entrada['corte_tormenta']})")
+        if meta.get("sha256_modelo") and meta["sha256_modelo"] != entrada["sha256"]:
+            fallos.append(f"sha256 del JSON lateral de {nombre}")
     if fallos:
         print("MANIFIESTO NO COINCIDE:", ", ".join(fallos))
         return 1

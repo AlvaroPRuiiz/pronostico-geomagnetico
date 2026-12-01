@@ -26,6 +26,8 @@ def guardar_auditoria(carpeta: Path, resultado: dict) -> str:
         if temporal is not None:
             temporal.unlink(missing_ok=True)
     raiz = carpeta.parent if carpeta.name == "directo" else carpeta
+    if carpeta.parent.name == "observaciones":
+        raiz = carpeta.parent.parent
     podar_antiguos(raiz, int(os.getenv("KP_RETENCION_DIAS", "90")))
     return identificador
 

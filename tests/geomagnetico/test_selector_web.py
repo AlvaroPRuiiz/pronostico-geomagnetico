@@ -239,3 +239,20 @@ def test_retencion_poda_registros_antiguos(tmp_path, monkeypatch):
     guardar_auditoria(carpeta / "directo", {"nuevo": True})
     assert not viejo.exists()
     assert len(list((carpeta / "directo").glob("*.json"))) == 1
+
+
+def test_retencion_observacion_tambien_poda_directo(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from src.pronostico_geomagnetico.registros import carpeta_bloque, guardar_auditoria
+    monkeypatch.setenv("KP_RETENCION_DIAS", "30")
+    carpeta = tmp_path / "auditoria"
+    viejo = carpeta / "directo" / "viejo.json"
+    viejo.parent.mkdir(parents=True)
+    viejo.write_text("{}")
+    hace_60d = time.time() - 60 * 86400
+    os.utime(viejo, (hace_60d, hace_60d))
+    bloque = pd.Timestamp("2025-01-02 21:00", tz="UTC")
+    guardar_auditoria(carpeta_bloque(carpeta, bloque), {"observacion": True})
+    assert not viejo.exists()
