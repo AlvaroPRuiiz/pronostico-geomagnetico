@@ -42,12 +42,14 @@ def _minutos(filas, recibida, campos, muestras):
     for fila in filas:
         if not isinstance(fila, dict) or not {"time_tag", "source", "active", *campos} <= fila.keys():
             raise ValueError("Esquema NOAA desconocido.")
+    # Una sola pasada vectorizada: parsear fecha a fecha dominaba el coste de la emisión.
+    fechas = pd.to_datetime(
+        [fila["time_tag"] if isinstance(fila["time_tag"], str) else None for fila in filas],
+        utc=True, errors="coerce",
+    )
+    for fila, fecha in zip(filas, fechas):
         if fila["active"] is not True:
             continue
-        marca = fila["time_tag"]
-        if not isinstance(marca, str):
-            continue
-        fecha = pd.to_datetime(marca, utc=True, errors="coerce")
         fuente = fila["source"]
         if pd.isna(fecha) or fecha >= recibida.floor("min") or not isinstance(fuente, str) or not fuente:
             continue

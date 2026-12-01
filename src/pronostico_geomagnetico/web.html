@@ -26,12 +26,6 @@
       <nav aria-label="Secciones">
         <a href="#directo">Directo</a><a href="#observado">Observado</a><a href="#evaluacion">Evaluación</a>
       </nav>
-      <label class="model-choice" for="modelo-elegido">Modelo
-        <select id="modelo-elegido">
-          <option value="gradient_boosting">Gradient boosting (clase)</option>
-          <option value="kp_viento_solar">Kp + viento (experimental)</option>
-        </select>
-      </label>
       <div class="mast-side">
         <time id="reloj-utc" class="utc-clock" datetime="">--:--:-- Madrid · --:--:-- UTC</time>
         <span id="salud" class="badge" role="status">Comprobando servicio</span>
@@ -45,7 +39,6 @@
         <p class="eyebrow">Boletín geomagnético</p>
         <h1 id="titulo">Vigilancia geomagnética</h1>
         <p class="lede">Estimación del índice planetario Kp para el próximo bloque completo de tres horas UTC, con seguimiento de cada emisión frente a la observación de GFZ. Se actualiza sola al cerrar cada bloque.</p>
-        <p id="nota-modelo" class="model-note" role="status">Modelo de clase: tres Kp pasados. El seguimiento corresponde al modelo elegido.</p>
         <button id="actualizar" class="primary" type="button">Actualizar y pronosticar</button>
       </div>
 
@@ -103,11 +96,11 @@
             <span style="--tick:3">3</span><span style="--tick:4">4</span><span style="--tick:5" class="threshold-label">5<small>Tormenta</small></span>
             <span style="--tick:6">6</span><span style="--tick:7">7</span><span style="--tick:8">8</span><span style="--tick:9">9</span>
           </div>
-          <div id="diagrama-ventana" class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
+          <div class="window-diagram" aria-label="Esquema de la ventana temporal del modelo">
             <div class="window-label">Bloques de entrada</div>
             <div class="window-label">Bloque abierto</div>
             <div class="window-label">Objetivo</div>
-            <div class="window-input"><span>B−12 h</span><span>B−9 h</span><span>B−6 h</span></div>
+            <div class="window-input"><span>B−9 h</span><span>B−6 h</span><span>Viento L1</span></div>
             <div class="window-open">Excluido</div>
             <div class="window-target">B a B+3 h</div>
           </div>
@@ -203,7 +196,7 @@
       <p id="estado-evaluacion" class="notice" role="status">Cargando informe…</p>
       <div class="charts">
         <div class="chart-block"><h3>Evolución del Kp</h3><div class="legend"><span class="fit">Previsto</span><span class="obs">Observado</span><span class="ref">Persistencia</span></div><div id="eval-linea" class="chart" data-grafica="linea"></div></div>
-        <div class="chart-block"><h3>Observado frente a previsto</h3><div class="legend"><span class="fit">Boosting</span><span class="ref">Predicción perfecta</span></div><div id="eval-dispersion" class="chart" data-grafica="dispersion"></div></div>
+        <div class="chart-block"><h3>Observado frente a previsto</h3><div class="legend"><span class="fit">Modelo</span><span class="ref">Predicción perfecta</span></div><div id="eval-dispersion" class="chart" data-grafica="dispersion"></div></div>
       </div>
       <div class="evaluation-metrics" id="metricas-eval"></div>
     </section>
@@ -214,7 +207,7 @@
       </div>
       <p class="scope-text">Resume la perturbación geomagnética global y da contexto para vigilar comunicaciones HF, navegación GNSS y operaciones espaciales. Una evaluación de un enlace, receptor o satélite concreto requiere datos locales y del sistema.</p>
       <details class="scope-detail"><summary>Viento solar en L1 y alcance del modelo</summary>
-        <p>El NOAA SWPC mide campo magnético y plasma cerca de L1. Esa telemetría aporta contexto; el modelo operativo usa exclusivamente Kp de bloques ya cerrados.</p>
+        <p>El NOAA SWPC mide campo magnético y plasma cerca de L1. El modelo operativo usa esa telemetría en vivo junto con el Kp de bloques ya cerrados; si el viento no llega completo, recurre al respaldo con Kp ampliado y lo declara.</p>
         <button id="viento" type="button" class="secondary">Consultar cobertura NOAA</button>
         <p id="estado-viento" role="status"></p>
       </details>

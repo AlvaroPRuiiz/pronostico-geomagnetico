@@ -38,6 +38,8 @@ const avanzar = async hasta => {
 (async () => {
   await new Promise(r => setImmediate(r));
   assert.strictEqual(emisiones(), 1, "calcula al abrir la página");
+  assert.ok(llamadas.every(l => !l.includes("/api/modelos") && !l.includes("modelo=")),
+    "la página nunca elige modelo: toda consulta va al defecto del servidor");
   await avanzar(Date.UTC(2026, 10, 30, 12, 2, 0));
   assert.strictEqual(emisiones(), 2, "calcula 90 s después del cierre del bloque de las 12:00");
   respuestas.push({ estado: "sin_pronostico", motivo: "fuente_no_disponible" }, { estado: "sin_pronostico" });
@@ -55,35 +57,23 @@ const avanzar = async hasta => {
   assert.strictEqual(emisiones(), antes, "con el botón ocupado no emite");
   assert.ok(pendientes.length > 0, "pero deja programado el siguiente intento");
 
-  // Selector de modelo: un temporizador automático nunca emite con el mixto.
-  vm.runInContext("modeloElegido = 'kp_viento_solar'; revisionModelo += 1; consultaPendiente = false", contexto);
-  contexto.document.getElementById = nodo;
-  const antesMixto = emisiones();
-  vm.runInContext("programarAutomatico()", contexto);
-  await avanzar(ahora + HORA * 3 + 200e3);
-  assert.strictEqual(emisiones(), antesMixto, "con el mixto elegido el temporizador automático no emite");
-  assert.ok(pendientes.length > 0, "y mantiene programado el siguiente ciclo");
-
-  // Consulta en curso: el automático sin cambio de modelo no encadena otra emisión.
-  contexto.document.getElementById = id => id === "actualizar" ? ocupado : nodo();
-  vm.runInContext("modeloElegido = 'gradient_boosting'; modeloEnCurso = 'gradient_boosting'; consultaPendiente = false", contexto);
-  vm.runInContext("pronosticar(true)", contexto);
-  await new Promise(r => setImmediate(r));
-  assert.strictEqual(vm.runInContext("consultaPendiente", contexto), false,
-    "el temporizador automático con el mismo modelo no marca consulta pendiente");
-
-  // Cambio de modelo durante la consulta: se marca y se relanza con el modelo nuevo.
-  // (Consulta mixta manual en curso; la persona vuelve a clase y salta el temporizador.)
-  vm.runInContext("modeloElegido = 'gradient_boosting'; modeloEnCurso = 'kp_viento_solar'; consultaPendiente = false", contexto);
-  vm.runInContext("pronosticar(true)", contexto);
+  // Clic manual durante una consulta en curso: se marca para relanzar al terminar.
+  vm.runInContext("consultaPendiente = false; pronosticar(false)", contexto);
   await new Promise(r => setImmediate(r));
   assert.strictEqual(vm.runInContext("consultaPendiente", contexto), true,
-    "cambiar el modelo durante la consulta marca el relanzamiento");
-  const antesCambio = emisiones();
+    "un clic con la consulta en curso marca el relanzamiento");
+  // Un temporizador automático en la misma situación no encadena otra emisión.
+  vm.runInContext("consultaPendiente = false; pronosticar(true)", contexto);
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(vm.runInContext("consultaPendiente", contexto), false,
+    "el temporizador automático con el botón ocupado no marca consulta pendiente");
+
+  // Una consulta que termina con otra marcada la relanza una vez, sin fijar modelo.
+  const antesRelanzar = emisiones();
   contexto.document.getElementById = nodo;
-  vm.runInContext("modeloEnCurso = null; consultaPendiente = false; modeloElegido = 'kp_viento_solar'; pronosticar(false)", contexto);
+  vm.runInContext("consultaPendiente = true; pronosticar(false)", contexto);
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
-  assert.strictEqual(emisiones(), antesCambio + 1, "el relanzamiento emite una vez con el modelo elegido");
-  assert.ok(llamadas.some(l => l === "POST /api/pronostico?modelo=kp_viento_solar"), "y pide el modelo mixto");
+  assert.strictEqual(emisiones(), antesRelanzar + 2, "la consulta y la marcada emiten una vez cada una");
+  assert.ok(!llamadas.some(l => l.startsWith("POST /api/pronostico?")), "y nunca fijan modelo en la URL");
   console.log("ok");
 })().catch(e => { console.error(e); process.exit(1); });
