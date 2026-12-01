@@ -318,8 +318,7 @@ El mismo build genera los otros dos artefactos que sirve la aplicación:
 `python -m src.pronostico_geomagnetico.evaluacion --descargar --gfz-dir data/raw`
 produce `modelo_operativo.joblib` (modelo de clase), `evaluacion.json` y los
 CSV de la sección Evaluación, reutilizando los definitivos GFZ ya descargados.
-Sin estos dos pasos el selector muestra el modelo de clase «no disponible en
-este servidor» y la sección Evaluación queda sin informe. El comando de
+Sin estos dos pasos el modelo de clase (solo disponible por API, la web ya no ofrece selector) figura como «no disponible en este servidor» y la sección Evaluación queda sin informe. El comando de
 compilación completo es:
 
 ```bash
@@ -491,6 +490,37 @@ Los años ya explorados no se presentan como test intacto. Repetir en proceso
 limpio dio el mismo JSON, pero no equivale a reproducción por un tercero.
 El artefacto no se reentrena después de conocer los resultados de 2026; una versión futura exigiría ajuste, validación y corte nuevos, documentados aparte.
 
+#### Zona de riesgo y prueba con viento solar de alta cadencia (L1)
+
+La web muestra una línea discreta de **zona de riesgo** cuando el Kp previsto
+es al menos 4 (regla «prev≥4»). Es una tabla fija calibrada en validación
+2024-2025: previsto 4-4,5 → Kp observado habitual 2,7-5,7; 4,5-5 → 3,3-6,7;
+5-6 → 3,0-7,0; 6 o más → 4,3-8,7. No es un modelo nuevo.
+
+Se probó si el viento solar de 5 minutos (OMNI HRO2, NASA SPDF) añadía aviso a
+esa regla. Protocolo: patrones solo en entrenamiento (2000-2023), umbral solo
+en validación (2024-2025), test 2026 evaluado **una sola vez**. El test 2026
+**no es virgen**: ya se usó para elegir la regla de aviso vigente. Episodio =
+bloques de 3 h con Kp ≥ 5 fusionando huecos de hasta 12 h; falso aviso = aviso
+sin Kp ≥ 5 entre su inicio y 3 h después de su fin. Regla congelada en
+validación: prev≥4 O Bs·V máximo de 30 min (ventana B-3..B-1) ≥ 4,28.
+
+| Periodo (episodios) | Regla | Cubiertos | Anticipados | Falsos/mes |
+|---|---|---|---|---|
+| Entrenamiento (619) | prev≥4 | 51,4 % | 16,3 % | 0,79 |
+| Entrenamiento (619) | prev≥4 + L1 | 59,3 % | 21,0 % | 1,08 |
+| Validación (72) | prev≥4 | 58,3 % | 13,9 % | 2,54 |
+| Validación (72) | prev≥4 + L1 | 63,9 % | 20,8 % | 2,62 |
+| Test 2026 (35) | prev≥4 | 42,9 % | 2,9 % | 1,3 |
+| Test 2026 (35) | prev≥4 + L1 | 42,9 % | 5,7 % | 1,3 |
+| Test 2026 (35) | prev≥3,5 | 57,1 % | 22,9 % | 3,0 |
+
+Conclusión: añadir la señal de 5 minutos subió los cubiertos 7,9 puntos en
+entrenamiento y 5,6 en validación (con algo más de falsos avisos), pero en el
+test 2026 no cambia los cubiertos y suma un anticipado de 35. No mejora de forma operativa y **no se despliega**. Con
+35 episodios la diferencia entre reglas es ruido. Bajar el umbral a 3,5 gana
+recall a cambio de más del doble de falsos avisos.
+
 #### Anexo exploratorio: horizontes y ajuste de hiperparámetros
 
 El anexo [`anexo-horizontes/`](anexo-horizontes/README.md) estudia de forma
@@ -512,8 +542,8 @@ construyen en `tormentas.py` tanto en lote como en directo. NOAA usa
 calidad válida y pares del mismo satélite. Las rutas antiguas no se usan.
 Los metadatos JSON guardan los cortes y el hash de cada Joblib; un hash distinto
 invalida el artefacto. El registro de una emisión guarda el modelo realmente
-usado, su versión, corte, fuentes, cobertura y recepción. El seguimiento del
-selector no mezcla el modelo de clase con el sistema mixto.
+usado, su versión, corte, fuentes, cobertura y recepción. El seguimiento por
+API no mezcla el modelo de clase con el sistema mixto.
 
 ```bash
 # Con GFZ Kp_def2000.wdc...Kp_def2026.wdc y OMNI omni2_2000.dat...omni2_2026.dat en data/raw:
@@ -595,10 +625,12 @@ Criterio de la auditoría final: el sha256 que expone `/api/modelos` del
 despliegue debe coincidir con el de los artefactos medidos, o documentarse la
 nueva medición.
 
-#### Operación del selector
+#### Operación de la API de modelos
 
-La web consulta `/api/modelos` y deshabilita cada opción cuyo artefacto no esté
-cargado en ese despliegue, con el mensaje «no disponible en este servidor». Si el
+La web ya no ofrece elegir modelo: toda consulta va sin parámetro y el servidor
+usa su modelo por defecto (el mixto, con respaldo Kp ampliado declarado en la
+nota del diagrama cuando el viento llega incompleto). `/api/modelos` informa de
+cada modelo cuyo artefacto no esté cargado en ese despliegue, como «no disponible en este servidor». Si el
 sistema mixto carga solo uno de sus dos componentes, `/api/modelos` lo informa
 como «degradado», la web lo deshabilita igualmente y la emisión mixta se abstiene
 cuando falta el componente con viento. Los
@@ -606,7 +638,7 @@ endpoints `/api/pronostico` y `/api/seguimiento` aceptan el parámetro `modelo`
 (`model` se mantiene como alias heredado) y rechazan modelos desconocidos con
 422. La emisión automática del servidor y de la pestaña usa el modelo por
 defecto (el mixto, con su respaldo declarado); el modelo de clase emite a
-petición (botón o cambio de selector). Como todo el registro, el seguimiento
+petición (petición a la API con el parámetro `modelo`). Como todo el registro, el seguimiento
 desaparece con el disco efímero del plan gratuito. Estos endpoints no llevan
 autenticación: son de solo estimación y consulta pública, sin datos personales.
 Como protección proporcionada para un despliegue gratuito, los POST llevan un
