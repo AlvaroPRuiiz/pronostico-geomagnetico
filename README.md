@@ -306,8 +306,9 @@ una descarga no se completa; los archivos viejos solo se reutilizan con el flag
 explícito `--reusar-descargas`) y entrena ambos Joblib con sus metadatos. La
 salida por defecto es `data/processed/`, la misma ruta que espera `web.py`, así
 que no hace falta definir `KP_STORM_MODEL_PATH`. Medido en local con dos hilos:
-unos 4 s y 0,25 GB de pico de entrenamiento, dentro del plan gratuito, y los
-hash resultantes coinciden con los artefactos congelados del experimento. Si el
+unos 4 s y 0,25 GB de pico de entrenamiento, dentro del plan gratuito. Al
+terminar, el propio script verifica hashes y cortes contra `manifiesto.json` y
+falla si no coinciden. Si el
 build no los genera, la opción mixta aparece deshabilitada con el mensaje «no
 disponible en este servidor» y el resto de la aplicación funciona igual.
 
@@ -356,7 +357,7 @@ con el modelo de clase; el selector afecta a las consultas de la pestaña.
 | Variables compartidas | Kp con retardos 6, 9, 12, 15, 18, 21, 24, 36 y 168 h; máximo de 6–12 h, tendencia, media y máximo de 6–24 h, hora y día del año. Por cada bloque de viento: Bz GSM medio y mínimo, velocidad media y máxima, densidad media y media/máximo de Bs·V, con Bs=max(−Bz,0). |
 | Resolución comparable | OMNI es horario. En vivo, NOAA minuto a minuto se convierte primero en medias horarias y luego en bloques de tres horas. Los mínimos/máximos son de esas medias horarias, no de minutos. Se exige cada hora completa y cada minuto emparejado del mismo satélite activo, con calidad válida. No se rellenan huecos. |
 | Modelo B | `HistGradientBoostingRegressor(early_stopping=False, random_state=42, max_iter=200, learning_rate=0.08)`. Los dos artefactos del sistema mixto se ajustan con datos anteriores al 31 de diciembre de 2023. La semilla es un parámetro reproducible, no un control de incertidumbre. |
-| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Corte con viento 4,3; sin viento 3,9. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. La curva es sensible: F1 de validación cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. Sobre las predicciones de validación del artefacto fijado (hash verificado) el argmax es 4,3 sin empate (0,4786; el siguiente es 4,2 con 0,4622). Un reentrenamiento en otro entorno produce un modelo ligeramente distinto cuyo argmax puede moverse a 4,1 (0,4535 frente a 0,4525): la sensibilidad está en el ajuste, no en el corte dado el modelo. Por eso el entregable es el artefacto fijado con verificación de hash, y los scripts fijan `OMP_NUM_THREADS=2` para reproducirlo. |
+| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Artefacto canónico (Python 3.12 + `requirements-lock.txt`, hashes del manifiesto): corte con viento 4,1; sin viento 3,9. El artefacto que sirve la instancia en vivo (build `b6bc55b`, entrenado en el entorno anterior) usa 4,3/3,9: sobre sus predicciones de validación el argmax era 4,3 sin empate (0,4786; el siguiente 4,2 con 0,4622) y su curva cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. El paso 4,3 → 4,1 es la sensibilidad del ajuste a la versión de scikit-learn/pandas (en el artefacto canónico 4,1 da F1 0,4535 frente a 0,4525 con 4,3): el umbral de alerta del sistema con viento queda algo más bajo, ligeramente más sensible. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. El anexo de horizontes v5.1 ya evalúa modelos entrenados en el entorno canónico. El redespliegue aún no está autorizado: la web en vivo sigue sirviendo el artefacto 4,3. El entregable es el artefacto fijado con verificación de hash, y los scripts fijan `OMP_NUM_THREADS=2` para reproducirlo. |
 | Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. Frontera de etiquetas verificada: a 3 h de antelación, la última etiqueta de validación cierra 21 h antes de la primera emisión de prueba de cada año, así que ninguna etiqueta usada estaba pendiente al emitir (el margen es sobre el cierre de la etiqueta, no sobre la publicación efectiva del dato). Para horizontes de 24 h o más esa frontera quedaría justa (margen cero antes del retraso de publicación) y habría que purgar al menos el último día de validación; el análisis exploratorio de horizontes lo tendrá en cuenta si se integra. |
 | Controles | Persistencia, Kp de tres retardos, Kp ampliado de las mismas 15 columnas sin viento, regresión con viento, cuantil 0,8 y clasificador. El agregado de selección anual mezcla familias y no se atribuye a una sola regresión. El modelo elegido para 2026 es regresión por F1 de validación, no por su resultado de 2026. |
 
@@ -558,14 +559,18 @@ igualdad bit a bit entre entornos distintos.
   regenerado ya no sería el medido.
 - **Manifiesto de identidad.** `manifiesto.json` (raíz del repo) fija el
   sha256 de las 54 fuentes (WDC y OMNI 2000-2026), de los artefactos mixtos
-  locales y de sus cortes (4,3 y 3,9). `python scripts/manifiesto.py verificar`
+  locales y de sus cortes (4,1 y 3,9). `python scripts/manifiesto.py verificar`
   comprueba los archivos locales contra el manifiesto y falla si alguno
   difiere; `generar` lo reescribe. Los artefactos y datos no están en Git: el
   manifiesto es la referencia de qué insumos se evaluaron.
-- **Verificación del build.** Si el build regenera los artefactos, hay que
-  comparar su sha256 con el publicado (metadatos JSON). Si difiere, ese
-  despliegue no es el artefacto medido: toca repetir la evaluación de
-  validación y publicar la nueva medida antes de presentarlo como tal.
+- **Verificación del build.** El build documentado
+  (`scripts/entrenar_artefactos_mixtos.py`) invoca al terminar
+  `scripts/manifiesto.py verificar`, que comprueba los hashes Y los cortes
+  laterales, y termina con error (exit 1) si algo no coincide con el
+  manifiesto; `--sin-verificar` lo omite solo para experimentos. Si el build
+  regenera artefactos distintos de los del manifiesto, ese despliegue no es el
+  artefacto medido: toca repetir la evaluación de validación y publicar la
+  nueva medida antes de presentarlo como tal.
 - **Política de artefactos.** Los artefactos entrenados no se suben al repo
   (restricción vigente del proyecto): el build los regenera desde los datos
   fuente con hash conocido y se aplica la verificación anterior. La igualdad
@@ -597,7 +602,9 @@ registro poda las entradas de auditoría con más de 90 días
 (`KP_RETENCION_DIAS`): cortapisas de abuso casual y de volumen, no seguridad
 frente a un atacante decidido. Nota de despliegue: la instancia en vivo sirve
 un build anterior a esta sección (`b6bc55b`), así que `/api/modelos` responde
-404 hasta el próximo redespliegue; el resto de la API sigue operativa.
+404 hasta el próximo redespliegue; el resto de la API sigue operativa. Esa
+instancia sirve además el artefacto con corte 4,3 (ver «Corte de decisión» en
+la tabla de decisiones).
 
 El modo sin viento es habitual justo tras cada cierre de bloque. La ventana de
 viento exige los 60/60 minutos de NOAA RTSW de cada hora (una sola ausencia

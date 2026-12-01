@@ -92,9 +92,9 @@ generalización. Este anexo sustituye a las versiones v4 y v5 del estudio.
 - Bootstrap pareado por semanas naturales UTC (huecos conservados), 5.000
   réplicas; sensibilidad a bloques de 3, 7, 14 y 28 días sin cambios
   apreciables (`tablas/boot5_sensibilidad.csv`, generada por `an5.py`: dRMSE
-  -0,167 en los cuatro tamaños e IC95 de dF1 con corte REC siempre
-  [0,037; 0,059] redondeando). Los intervalos no incluyen la incertidumbre de
-  reajustar modelos ni de elegir cortes.
+  -0,167 en los cuatro tamaños e IC95 de dF1 con corte REC entre
+  [0,037; 0,059] y [0,037; 0,060] según el tamaño). Los intervalos no incluyen
+  la incertidumbre de reajustar modelos ni de elegir cortes.
 
 ## Resultados (tablas v5.1, en `tablas/`)
 
@@ -107,7 +107,7 @@ Detección por bloque en L=3, evaluación A (índice común, 488 positivos,
 | solo-Kp | REC70_con_respaldo | 0,108 | 0,732 | 0,189 | 15,5 % | 98 | 139 |
 | persistencia | REC70_con_respaldo | 0,101 | 0,740 | 0,178 | 16,8 % | 98 | 144 |
 | mixto | F1cut | 0,344 | 0,391 | 0,366 | 2,6 % | 22 | 74 |
-| solo-Kp | F1cut | 0,336 | 0,354 | 0,345 | 2,4 % | 7 | 63 |
+| solo-Kp | F1cut | 0,336 | 0,355 | 0,345 | 2,4 % | 7 | 63 |
 | persistencia | F1cut | 0,318 | 0,400 | 0,354 | 2,9 % | 9 | 65 |
 
 Recall con abstención / condicionado a predicción (evaluación B, corte
@@ -137,8 +137,8 @@ Bootstrap pareado (diferencia mixto menos persistencia; IC95 entre corchetes):
 | mixto-persistencia | 9 | REC | 21.298 | -0,222 [-0,235; -0,209] | +0,035 [0,026; 0,043] |
 | mixto-persistencia | 12 | REC | 21.298 | -0,239 [-0,254; -0,225] | +0,032 [0,023; 0,041] |
 | mixto-persistencia | 24 | REC | 21.298 | -0,297 [-0,315; -0,277] | +0,026 [0,013; 0,040] |
-| HPO-repo (filas comunes L=3) | 3 | REC | 22.228 | -0,002 [-0,004; +0,000] | +0,005 [-0,002; +0,011] |
-| HPO-repo (índice común) | 3 | REC | 21.298 | -0,002 [-0,004; -0,000] | +0,004 [-0,003; +0,011] |
+| HPO-repo (filas comunes L=3) | 3 | REC | 22.228 | -0,002 [-0,0040; +0,0001] | +0,005 [-0,002; +0,011] |
+| HPO-repo (índice común) | 3 | REC | 21.298 | -0,002 [-0,0040; -0,0000] | +0,004 [-0,003; +0,011] |
 
 Por año (L=3, F1 con REC70_con_respaldo, índice común; bloques de tormenta y
 episodios elegibles entre paréntesis):
@@ -202,8 +202,8 @@ l2 5, max_features 0,5, peso de tormenta 1) lidera la selección 2012-2018 con
 RMSE 0,9014 frente a 0,9047 de la configuración del repositorio (mejora del
 0,36 %), y también es primera con la purga adicional de 24 h (0,9013). En
 prueba 2019-2026 la mejora de RMSE NO queda demostrada con el corte REC en
-este entorno: dRMSE -0,002 con IC95 [-0,004; +0,000] en las filas comunes de
-L=3 y [-0,004; -0,000] sobre el índice común (bootstrap pareado por semanas);
+este entorno: dRMSE -0,002 con IC95 [-0,0040; +0,0001] en las filas comunes de
+L=3 y [-0,0040; -0,0000] sobre el índice común (bootstrap pareado por semanas);
 tampoco hay mejora de detección demostrada (los IC de F1 incluyen 0; no es
 prueba de equivalencia). Queda como candidata experimental para regresión a
 3 h, sin sustituir al modelo actual. Tablas completas:

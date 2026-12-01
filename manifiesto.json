@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generado": "2026-12-01T00:29:16+00:00",
+  "generado": "2026-12-01T01:43:28+00:00",
   "entorno": {
     "python": "3.12 (ver .python-version)",
     "dependencias": "requirements-lock.txt (transitivas fijadas)",
@@ -63,15 +63,15 @@
     "omni2_2026.dat": "e6e51b6722801b4f7c81f3d7ef1e59fa79d7670ac78c09330d5d78ef0b321356"
   },
   "artefactos": {
-    "data/processed/experimento/modelo_kp_ampliado.joblib": {
-      "sha256": "e078cebce6e04b878667968cce3a6e1c0045bc00978a16019f99f88699bfd469",
-      "bytes": 731456,
+    "data/processed/modelo_kp_ampliado.joblib": {
+      "sha256": "b3036e93cde12331c29b72f61ff26c05b5aef8de9ee5c7cef059f1e8fc4949cf",
+      "bytes": 731088,
       "corte_tormenta": 3.9
     },
-    "data/processed/experimento/modelo_tormentas.joblib": {
-      "sha256": "0d7704ef25934c0a5fbf7d5964204adb484e4a33f935b01f21ab9c2439d1faf6",
-      "bytes": 764102,
-      "corte_tormenta": 4.3
+    "data/processed/modelo_tormentas.joblib": {
+      "sha256": "e6b13d057fffb667974c9622dc02fd1bf67798bf21dd0cac88f1ca30f8ba9a39",
+      "bytes": 758054,
+      "corte_tormenta": 4.1
     }
   }
 }
