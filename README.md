@@ -74,7 +74,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **116 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt` (la medición de cobertura del 98,15 % era de la suite de octubre de 2026 y no se traslada a la actual).
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **116 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 72,79 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
