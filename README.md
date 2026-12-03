@@ -1,6 +1,10 @@
-# Proyecto I: ventas y datos geomagnéticos
+# Monitor Kp: Proyecto I, II y III
 
-[Arranque y demo del Proyecto III](#proyecto-iii-aplicaci%C3%B3n-de-pron%C3%B3stico-geomagn%C3%A9tico)
+- [Proyecto I: carga y calidad de datos](#proyecto-i-carga-y-calidad-de-datos)
+- [Proyecto II: pronóstico geomagnético](#proyecto-ii-pron%C3%B3stico-geomagn%C3%A9tico)
+- [Proyecto III: aplicación, arranque y demo](#proyecto-iii-aplicaci%C3%B3n-de-pron%C3%B3stico-geomagn%C3%A9tico)
+
+El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento solar y respaldo de Kp ampliado cuando falta viento. El modelo de clase se conserva como referencia accesible por API.
 
 Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
 
@@ -33,7 +37,9 @@ Las escalas de radiación solar S y apagones de radio R son diferentes; no se
 deducen de este Kp. La aplicación es una estimación académica, no una alerta
 operativa ni una recomendación para maniobrar satélites o redes eléctricas.
 
-## Organización
+## Proyecto I: carga y calidad de datos
+
+### Organización
 
 El código está en `src/ventas_app/` y `src/pronostico_geomagnetico/`, y sus pruebas en `tests/ventas/` y `tests/geomagnetico/`. Los datasets se descargan en `data/` (excluida de Git) y los notebooks en `notebooks/`.
 
@@ -64,12 +70,11 @@ Ambas aplicaciones utilizan excepciones propias para los errores de carga y vali
 ## Tests y CI
 
 ```bash
-python -m pytest -q
-python -m pytest -q -m "not integration"
-python -m pytest tests --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
+node tests/js/auto_actualizacion.test.js
+python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. A 1 de diciembre de 2026 pasan **116 tests** en local con Python 3.12 y las versiones fijadas en `requirements.txt` (la medición de cobertura del 98,15 % era de la suite de octubre de 2026 y no se traslada a la actual).
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **116 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt` (la medición de cobertura del 98,15 % era de la suite de octubre de 2026 y no se traslada a la actual).
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
@@ -130,11 +135,11 @@ Los datos horarios de NASA OMNI están identificados como CC0 1.0 en su
 
 ## Proyecto III: aplicación de pronóstico geomagnético
 
-**Monitor Kp** calcula el Kp del próximo bloque UTC completo a partir de tres índices Kp de GFZ ya disponibles. Muestra una evaluación retrospectiva con sus referencias. Kp caracteriza la perturbación geomagnética a escala planetaria. Aporta contexto para vigilar comunicaciones HF, navegación GNSS y operaciones espaciales. Evaluar un enlace, receptor o vehículo concreto requiere información adicional. [Enunciado](https://github.com/dmartincc/dsia-26-27/blob/main/proyectos/proyecto_iii/README.md) · [Plantilla E2E de clase](https://github.com/dmartincc/dsia-26-27/tree/main/4_desarrollo_end_to_end/plantilla_proyecto) · [Escalas NOAA](https://www.swpc.noaa.gov/noaa-scales-explanation).
+**Monitor Kp** estima el Kp del próximo bloque UTC completo con el sistema mixto descrito en [Comparación de modelos](#comparaci%C3%B3n-de-modelos). El modelo de clase usa tres índices Kp de GFZ y se conserva como referencia. Muestra una evaluación retrospectiva con sus referencias. Kp caracteriza la perturbación geomagnética a escala planetaria. Aporta contexto para vigilar comunicaciones HF, navegación GNSS y operaciones espaciales. Evaluar un enlace, receptor o vehículo concreto requiere información adicional. [Enunciado](https://github.com/dmartincc/dsia-26-27/blob/main/proyectos/proyecto_iii/README.md) · [Plantilla E2E de clase](https://github.com/dmartincc/dsia-26-27/tree/main/4_desarrollo_end_to_end/plantilla_proyecto) · [Escalas NOAA](https://www.swpc.noaa.gov/noaa-scales-explanation).
 
 ### Arranque local
 
-Desde la raíz del checkout, con Python 3.12 o 3.14. PowerShell:
+Desde la raíz del checkout, con Python 3.12. PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -192,6 +197,8 @@ Se conservó HistGradientBoostingRegressor con la configuración del Proyecto II
 
 La persistencia retrospectiva usa B−6 h sobre el mismo conjunto de bloques que el modelo de cada periodo. Es una **aproximación de disponibilidad**: el archivo GFZ mensual guarda valores revisados, sin recibos históricos. La comparación con la persistencia efectivamente recibida empieza con el registro operativo. El Proyecto II usa su regla de tres horas tras el cierre y un modelo, fuentes y fechas diferentes.
 
+**Modelo de clase (GFZ):** enero–septiembre de 2026, 83 bloques de tormenta.
+
 | Periodo, cobertura y tormentas | Método | MAE | RMSE | R² | MAE Kp ≥ 5 | Precisión | Recall | F1 | VN / FP / FN / VP |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | GFZ 2023 · 2.920/2.920 (100 %) · 81 | Boosting | 0,816 | 1,057 | 0,331 | 2,590 | 0,000 | 0,000 | 0,000 | 2.839 / 0 / 81 / 0 |
@@ -201,7 +208,7 @@ La persistencia retrospectiva usa B−6 h sobre el mismo conjunto de bloques que
 | Proyecto II 2024–2025 · 5.703/5.848 (97,5 %) · 249 | Boosting OMNI | 0,675 | 0,891 | 0,588 | 1,335 | 0,763 | 0,349 | 0,479 | 5.427 / 27 / 162 / 87 |
 | | Persistencia OMNI | 0,863 | 1,143 | 0,322 | 1,551 | 0,469 | 0,462 | 0,466 | 5.324 / 130 / 134 / 115 |
 
-Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. VN, FP, FN y VP son verdaderos negativos, falsos positivos, falsos negativos y verdaderos positivos. La precisión se registra como 0 sin detecciones. El nuevo Boosting reduce el MAE global frente a la persistencia y falla las 83 tormentas de 2026 con ese umbral. La persistencia ofrece mejor desempeño en tormentas en las dos ventanas GFZ. El producto se presenta como estimación de Kp y seguimiento, sin alertas de tormenta del Boosting.
+Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. VN, FP, FN y VP son verdaderos negativos, falsos positivos, falsos negativos y verdaderos positivos. La precisión se registra como 0 sin detecciones. El nuevo Boosting reduce el MAE global frente a la persistencia y falla las 83 tormentas de 2026 con ese umbral. La persistencia ofrece mejor desempeño en tormentas en las dos ventanas GFZ. El modelo de clase se presenta como estimación de Kp y seguimiento, sin alertas de tormenta.
 
 `evaluacion.py` genera `data/processed/evaluacion.json` con métricas, bloques y hashes del modelo y de los archivos GFZ. También produce los CSV que alimentan la gráfica temporal y el diagrama observado–previsto con diagonal. La web incluye barras comparativas del MAE global y en tormentas, y la tabla de resultados completa. Puedes regenerar el informe con los archivos locales omitiendo `--descargar`. El histórico del Proyecto II requiere su Joblib y archivos NASA. Para provisionarlo desde cero: descargar los OMNI anuales en `data/raw/` y ejecutar `python -m src.pronostico_geomagnetico.train`, que escribe `data/processed/modelo_kp.joblib` con sus metadatos; el servidor lo carga al arrancar. La evaluación operativa informa emisiones, bloques únicos, pares y observaciones definitivas, y etiqueta como preliminar la comparación mientras haya menos de 30 pares.
 
@@ -209,12 +216,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 
 - **Emisión real del 23 de noviembre de 2026.** Edge solicitó el cálculo. GFZ llegó a las **19:26:31.776033 UTC** y el sistema emitió a las **19:26:31.844384 UTC** un **Kp 1,481598** para **21:00–00:00 UTC**, **1 h 33 min 28 s** antes del inicio. Entradas recibidas en orden del modelo **1,667 / 0,333 / 1,000**, todas provisionales. Persistencia registrada **1,667**. El bloque seguía abierto, por lo que había un bloque operativo único y cero pares con observación en esta verificación. Auditoría local `1710b1a9b66a45f1bde65d37144bf163`, modelo SHA-256 `3d8687cd71d2bec4266425261e591f8718ca100f3ec1323977d458f107b6e88d`.
 - **Web con backend real.** Edge a **1440×960** y **390×844** comprobó la emisión, el selector de periodos, el detalle de la gráfica con cursor y teclado, la dispersión, la observación GFZ y los ocho bloques históricos del 2 de enero de 2025. No hubo desbordamiento horizontal de página en móvil. El primer valor histórico fue 3,54 frente a 3,30 en OMNI y 3,33 definitivo de GFZ.
-- **Pruebas.** Pasaron 88 pruebas locales y 85 en la orden offline. La suite cubre exclusión de datos futuros, cambios de bloque entre recepción e inferencia, incompatibilidad, caducidad, entradas compartidas, auditoría, observaciones revisables, cálculo pareado de métricas y API. La primera orden incluye los tres tests con datasets completos de los proyectos anteriores. La segunda corre en Actions sin acceder a las fuentes.
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests
-.\.venv\Scripts\python.exe -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
-```
+- **Pruebas.** Consulta el recuento y los comandos vigentes en [Tests y CI](#tests-y-ci).
 
 | API | Uso |
 | --- | --- |
@@ -231,7 +233,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | Tiempo | Demo |
 | --- | --- |
 | 0:00–0:45 | Explicar Kp como índice planetario y su relevancia para telecomunicaciones, GNSS y operaciones espaciales. |
-| 0:45–2:00 | La página calcula sola al abrirse y 90 s después de cada cierre de bloque UTC; el botón **Actualizar y pronosticar** fuerza una emisión. Leer recepción, ventana, emisión, objetivo y anticipación. Abrir las tres entradas de GFZ. Ante un hueco de publicación, mostrar el motivo y usar el registro de la última emisión, si existe. |
+| 0:45–2:00 | La página calcula sola al abrirse y 90 s después de cada cierre de bloque UTC; el botón **Actualizar y pronosticar** fuerza una emisión. Leer recepción, ventana, emisión, objetivo y anticipación. Mostrar las entradas disponibles y el modo de emisión. Ante un hueco de publicación, mostrar el motivo y usar el registro de la última emisión, si existe. |
 | 2:00–3:00 | Consultar el último Kp cerrado y mostrar la acción para incorporar observaciones de bloques emitidos, si ya cerraron. Explicar persistencia, revisiones y número real de pares. |
 | 3:00–5:25 | Abrir **Evaluación GFZ 2026**, recorrer la serie y la dispersión, y comparar MAE global y detección de tormentas. Distinguir el archivo revisado de la evaluación operativa. |
 | 5:25–6:00 | Mostrar `/health`, los checks de la PR y el empaquetado local. |
@@ -308,9 +310,7 @@ salida por defecto es `data/processed/`, la misma ruta que espera `web.py`, así
 que no hace falta definir `KP_STORM_MODEL_PATH`. Medido en local con dos hilos:
 unos 4 s y 0,25 GB de pico de entrenamiento, dentro del plan gratuito. Al
 terminar, el propio script verifica hashes y cortes contra `manifiesto.json` y
-falla si no coinciden. Si el
-build no los genera, la opción mixta aparece deshabilitada con el mensaje «no
-disponible en este servidor» y el resto de la aplicación funciona igual.
+falla si no coinciden. Si falta el artefacto con viento, la emisión mixta se abstiene; la API informa de la disponibilidad de los componentes.
 
 El mismo build genera los otros dos artefactos que sirve la aplicación:
 `python -m src.pronostico_geomagnetico.train` produce `modelo_kp.joblib`
@@ -328,7 +328,7 @@ pip install -r requirements-lock.txt && OMP_NUM_THREADS=2 python scripts/entrena
 El pipeline de tests de [Tests y CI](#tests-y-ci) es independiente del despliegue:
 corre en pushes a `main` y en pull requests, no en cada push a la rama de la
 instancia. Antes de desplegar se ejecutan las pruebas Python y
-`node tests/js/auto_actualizacion.test.js` (este test JS aún no está en Actions).
+`node tests/js/auto_actualizacion.test.js` (también se ejecuta en Actions).
 Después del despliegue se comprueban `/health`, Directo, Observado, Evaluación
 y una emisión del servidor tras el siguiente cierre, sin pestaña abierta.
 Para un cambio solo de documentación no hace falta reiniciar la aplicación ni
@@ -360,8 +360,8 @@ regresión HGB con Kp pasado, calendario y viento cuando está completo. Si
 falta viento o falla NOAA, cambia a **Kp ampliado (sin viento)**, con aviso
 visible y nombre registrado. No sustituye datos ausentes ni presenta ese
 resultado como una emisión con viento. Si también falta Kp, se abstiene. La
-opción **Gradient boosting (clase)**, con sus tres retardos GFZ de 6, 9 y 12 h
-y el artefacto ya evaluado, sigue seleccionable en el desplegable. La emisión
+referencia **Gradient boosting (clase)**, con sus tres retardos GFZ de 6, 9 y 12 h
+y el artefacto ya evaluado, solo se solicita por API. La emisión
 automática del servidor y de la pestaña usa el modelo por defecto.
 
 | Decisión | Motivo y control |
@@ -370,12 +370,12 @@ automática del servidor y de la pestaña usa el modelo por defecto.
 | Variables compartidas | Kp con retardos 6, 9, 12, 15, 18, 21, 24, 36 y 168 h; máximo de 6–12 h, tendencia, media y máximo de 6–24 h, hora y día del año. Por cada bloque de viento: Bz GSM medio y mínimo, velocidad media y máxima, densidad media y media/máximo de Bs·V, con Bs=max(−Bz,0). |
 | Resolución comparable | OMNI es horario. En vivo, NOAA minuto a minuto se convierte primero en medias horarias y luego en bloques de tres horas. Los mínimos/máximos son de esas medias horarias, no de minutos. Se exige cada hora completa y cada minuto emparejado del mismo satélite activo, con calidad válida. No se rellenan huecos. |
 | Modelo B | `HistGradientBoostingRegressor(early_stopping=False, random_state=42, max_iter=200, learning_rate=0.08)`. Los dos artefactos del sistema mixto se ajustan con datos anteriores al 31 de diciembre de 2023. La semilla es un parámetro reproducible, no un control de incertidumbre. |
-| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Artefacto canónico (Python 3.12 + `requirements-lock.txt`, hashes del manifiesto): corte con viento 4,1; sin viento 3,9. El artefacto medido en el entorno anterior (el de la evaluación publicada) usa 4,3/3,9: sobre sus predicciones de validación el argmax era 4,3 sin empate (0,4786; el siguiente 4,2 con 0,4622) y su curva cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. El paso 4,3 → 4,1 es la sensibilidad del ajuste a la versión de scikit-learn/pandas (en el artefacto canónico 4,1 da F1 0,4535 frente a 0,4525 con 4,3): el umbral de alerta del sistema con viento queda algo más bajo, ligeramente más sensible. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. El anexo de horizontes v5.1 ya evalúa modelos entrenados en el entorno canónico. La instancia en vivo (1 dic 2026) sirve el sistema mixto como modelo por defecto con los cortes canónicos (4,1/3,9), y carga también el modelo de clase y el histórico OMNI2 al arranque. El entregable es el artefacto fijado con verificación de hash, y los scripts fijan `OMP_NUM_THREADS=2` para reproducirlo. |
+| Corte de decisión | Se maximiza F1 sin redondeo solo en validación 2024–2025, excluyendo su último día por precaución. Artefacto canónico (Python 3.12 + `requirements-lock.txt`, hashes del manifiesto): corte con viento 4,1; sin viento 3,9. El artefacto medido en el entorno anterior (el de la evaluación publicada) usa 4,3/3,9: sobre sus predicciones de validación el argmax era 4,3 sin empate (0,4786; el siguiente 4,2 con 0,4622) y su curva cae de 0,479 en 4,3 a 0,455 en 4,4 y 0,412 en 4,5. El paso 4,3 → 4,1 es la sensibilidad del ajuste a la versión de scikit-learn/pandas (en el artefacto canónico 4,1 da F1 0,4535 frente a 0,4525 con 4,3): el umbral de alerta del sistema con viento queda algo más bajo, ligeramente más sensible. El Kp numérico se conserva: el corte produce un indicio experimental separado y no cambia el inicio físico de tormenta, Kp≥5. El anexo de horizontes v5.1 ya evalúa modelos entrenados en el entorno canónico. La instancia en vivo (1 dic 2026) sirve el sistema mixto como modelo por defecto, y carga también el modelo de clase y el histórico OMNI2 al arranque. El entregable es el artefacto fijado con verificación de hash, y los scripts fijan `OMP_NUM_THREADS=2` para reproducirlo. |
 | Comparación temporal | Ventanas anuales 2019–octubre 2026: ajuste con años anteriores a los dos años de validación; corte elegido en esos dos años. Se retiran 24 h al final de ajuste y validación por precaución. No es una prueba por sí misma de ausencia de fuga. Se comparan las mismas filas dentro de cada experimento. Frontera de etiquetas verificada: a 3 h de antelación, la última etiqueta de validación cierra 21 h antes de la primera emisión de prueba de cada año, así que ninguna etiqueta usada estaba pendiente al emitir (el margen es sobre el cierre de la etiqueta, no sobre la publicación efectiva del dato). Para horizontes de 24 h o más esa frontera quedaría justa (margen cero antes del retraso de publicación) y habría que purgar al menos el último día de validación; el análisis exploratorio de horizontes lo tendrá en cuenta si se integra. |
 | Controles | Persistencia, Kp de tres retardos, Kp ampliado de las mismas 15 columnas sin viento, regresión con viento, cuantil 0,8 y clasificador. El agregado de selección anual mezcla familias y no se atribuye a una sola regresión. El modelo elegido para 2026 es regresión por F1 de validación, no por su resultado de 2026. |
 
-Búsqueda del corte sobre las mismas predicciones de validación 2024–2025 de los
-artefactos fijados (hash verificado, `OMP_NUM_THREADS=2`, 5.643 bloques con
+Búsqueda histórica del corte sobre las predicciones de validación 2024–2025 del
+entorno anterior (`OMP_NUM_THREADS=2`, 5.643 bloques con
 viento completo y 5.840 del respaldo). F1 con tormenta = Kp ≥ 5:
 
 | Corte | F1 mixto (con viento) | F1 respaldo (Kp ampliado) |
@@ -384,11 +384,11 @@ viento completo y 5.840 del respaldo). F1 con tormenta = Kp ≥ 5:
 | 3,6 | 0,4079 | 0,4368 |
 | 3,7 | 0,4211 | 0,4377 |
 | 3,8 | 0,4286 | 0,4468 |
-| 3,9 | 0,4494 | 0,4537 **elegido** |
+| 3,9 | 0,4494 | 0,4537 **máximo histórico** |
 | 4,0 | 0,4557 | 0,4481 |
 | 4,1 | 0,4580 | 0,4440 |
 | 4,2 | 0,4622 | 0,4397 |
-| 4,3 | 0,4786 **elegido** | 0,4242 |
+| 4,3 | 0,4786 **máximo histórico** | 0,4242 |
 | 4,4 | 0,4545 | 0,4271 |
 | 4,5 | 0,4124 | 0,4108 |
 | 4,6 | 0,3890 | 0,3853 |
@@ -404,6 +404,8 @@ En 2019–octubre 2026 hay **22.888 bloques y 528 tormentas observadas (Kp≥5)*
 El error medio es menor que persistencia en los ocho años. La detección es
 **no concluyente, con ventaja pequeña e inestable**: pierde en 2024–2025.
 Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
+
+**Sistema mixto entregado, evaluación del artefacto del entorno anterior:** enero–octubre de 2026, 90 bloques de tormenta.
 
 | Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
 | --- | ---: | ---: | --- |
@@ -430,6 +432,8 @@ las predicciones congeladas de `data/processed/experimento/predicciones_mixto.cs
 (las 22.888 filas de 2019–octubre 2026, sin huecos). El sesgo es previsto menos
 observado y la correlación es la de Pearson; el skill de RMSE es
 1 − RMSE(mixto)/RMSE(persistencia):
+
+**Sistema mixto entregado, predicciones del entorno anterior:** la fila de 2026 cubre enero–octubre, con 90 bloques de tormenta.
 
 | Periodo | RMSE persistencia | RMSE mixto | R² persistencia | R² mixto | Sesgo persistencia | Sesgo mixto | Correlación persistencia | Correlación mixto | Skill RMSE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -459,6 +463,8 @@ entradas causales en ambos casos.
 Dos mejoras se probaron y se descartaron por no dar una mejora fiable fuera de
 la ventana de ajuste: una mezcla convexa con la persistencia y una corrección
 de la subestimación en los bloques de tormenta. El sistema queda como se midió.
+
+**Sistema mixto con respaldo:** enero–octubre de 2026 tuvo 90 bloques de tormenta en total; esta tabla solo cuenta los bloques sin viento completo.
 
 | Año | Bloques sin viento completo | Tormentas en esos bloques |
 | --- | ---: | ---: |
@@ -505,6 +511,8 @@ bloques de 3 h con Kp ≥ 5 fusionando huecos de hasta 12 h; falso aviso = aviso
 sin Kp ≥ 5 entre su inicio y 3 h después de su fin. Regla congelada en
 validación: prev≥4 O Bs·V máximo de 30 min (ventana B-3..B-1) ≥ 4,28.
 
+**Regla de riesgo experimental, separada del mixto entregado y del modelo de clase.** El recuento de 2026 en esta tabla es de episodios y usa el subconjunto L1 descrito arriba; no equivale a los recuentos por bloque de las otras tablas.
+
 | Periodo (episodios) | Regla | Cubiertos | Anticipados | Falsos/mes |
 |---|---|---|---|---|
 | Entrenamiento (619) | prev≥4 | 51,4 % | 16,3 % | 0,79 |
@@ -533,6 +541,12 @@ separado como experimental. Incluye el protocolo con máscaras explícitas
 misma máscara en numerador y denominador), las tablas de resultados, la
 verificación de fronteras de etiquetas de los 144 folds y los scripts de
 regeneración.
+
+#### Experimento: detector de tormentas (control negativo)
+
+En la [rama experimental](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/tree/experimento/deteccion-tormentas), la validación obtuvo 70,1 % de recall y 19,7 % de precisión.
+La única evaluación congelada de 2026 obtuvo 61,1 % de recall y 22,6 % de precisión.
+2026 no es independiente porque ya se había consultado en estudios previos.
 
 #### Reproducción y trazabilidad
 
@@ -566,20 +580,19 @@ limitaciones abiertas se listan al final como pendientes, no como aceptadas.
 
 | Decisión | Tipo | Justificación y evidencia |
 | --- | --- | --- |
-| Gradient boosting (HGB) como familia | práctica + empírica | Heredada del Proyecto II ya evaluado, admite NaN de forma nativa en datos tabulares y entrena en segundos en CPU gratuita (medido: unos 4 s y 0,25 GB con 2 hilos), condición del despliegue sin coste. El cuantil 0,8 y el clasificador se probaron como controles sin mejora. Búsqueda sistemática de hiperparámetros: pendiente (en curso). |
+| Gradient boosting (HGB) como familia | práctica + empírica | Heredada del Proyecto II ya evaluado, admite NaN de forma nativa en datos tabulares y entrena en segundos en CPU gratuita (medido: unos 4 s y 0,25 GB con 2 hilos), condición del despliegue sin coste. El cuantil 0,8 y el clasificador se probaron como controles sin mejora. El candidato de la búsqueda de hiperparámetros quedó como experimental y no se incorporó al modelo entregado. |
 | Variables Kp: retardos de 6 h a 7 días, agregados y calendario | empírica | El índice es muy persistente y tiene ciclo diario; los retardos y agregados lo capturan sin mirar el futuro. Ablación: el modelo con solo estas 15 variables ya supera a la persistencia (MAE 0,740 frente a 0,819 en la revisión independiente). |
 | Variables de viento: Bz, velocidad, densidad y Bs·V en [B−9 h, B−3 h) | empírica + física | Reflejan el acoplamiento viento-magnetosfera (Bs·V) y la ventana excluye el bloque aún abierto. Ablación: añadir viento al mismo Kp/calendario reduce MAE unos 0,035 en agregado. Equivalencia OMNI–NOAA en vivo: pendiente. |
 | Ventanas de ajuste y validación temporales | práctica + empírica | Nada de futuro en el ajuste; el corte se elige en validación, no en test. Clase: ajuste 2021–2022, validación 2023. Mixto: ajuste anterior a 2024, validación 2024–2025. Los años ya explorados no se presentan como test intacto (contaminación adaptativa declarada). |
-| Cortes 4,3 y 3,9 por F1 en validación | empírica | Tabla de búsqueda completa arriba, sobre las predicciones congeladas de validación: argmax claro con el artefacto fijado. La selección es por F1 porque interesa el equilibrio aciertos/falsas alarmas, no solo acertar calma. |
+| Corte por F1 en validación | empírica | La fila «Corte de decisión» distingue el artefacto vigente del histórico. F1 equilibra detecciones y falsas alarmas. |
 | Respaldo sin viento declarado | práctica (honestidad operativa) | NOAA en vivo llega con retraso y exige 60/60 minutos por hora. Ante la duda se declara el modo y se registra con su propio nombre, nunca se presenta como emisión con viento. Retrospectivamente fueron 660 de 22.888 bloques. |
-| Emisión automática con el modelo mixto | decisión del autor (1 dic 2026) | El mixto es el modelo por defecto y el de la emisión automática; si el viento en vivo llega incompleto emite el respaldo solo-Kp declarándolo. El modelo de clase queda seleccionable en el desplegable. |
+| Emisión automática con el modelo mixto | decisión del autor (1 dic 2026) | El mixto es el modelo por defecto y el de la emisión automática; si el viento en vivo llega incompleto emite el respaldo solo-Kp declarándolo. El modelo de clase se solicita por API. |
 | Despliegue en capa gratuita con pings externos | práctica (coste cero) | Requisito del proyecto. A cambio: disco efímero (el registro se pierde al reiniciar), arranque en frío y despliegue manual. |
 | Hash de artefactos verificado antes de deserializar | práctica (integridad) | Un hash distinto invalida el artefacto antes de cargarlo, y el corte viaja en metadatos cotejados con ese hash. |
 
 Pendientes (límites abiertos, no riesgos aceptados): validación de la
 equivalencia OMNI–NOAA en vivo; disponibilidad real de NOAA frente a la
-cobertura del archivo revisado; búsqueda de hiperparámetros con validación
-temporal (en curso); evaluación de horizontes más cortos para ganar
+cobertura del archivo revisado; evaluación de horizontes más cortos para ganar
 antelación útil; y un periodo de prueba futuro que no haya intervenido en
 ninguna selección.
 
@@ -603,7 +616,7 @@ igualdad bit a bit entre entornos distintos.
   regenerado ya no sería el medido.
 - **Manifiesto de identidad.** `manifiesto.json` (raíz del repo) fija el
   sha256 de las 54 fuentes (WDC y OMNI 2000-2026), de los artefactos mixtos
-  locales y de sus cortes (4,1 y 3,9). `python scripts/manifiesto.py verificar`
+  locales y de sus cortes canónicos. `python scripts/manifiesto.py verificar`
   comprueba los archivos locales contra el manifiesto y falla si alguno
   difiere; `generar` lo reescribe. Los artefactos y datos no están en Git: el
   manifiesto es la referencia de qué insumos se evaluaron.
@@ -628,11 +641,10 @@ nueva medición.
 #### Operación de la API de modelos
 
 La web ya no ofrece elegir modelo: toda consulta va sin parámetro y el servidor
-usa su modelo por defecto (el mixto, con respaldo Kp ampliado declarado en la
-nota del diagrama cuando el viento llega incompleto). `/api/modelos` informa de
+usa su modelo por defecto (el mixto, con respaldo Kp ampliado declarado en la respuesta cuando el viento llega incompleto). `/api/modelos` informa de
 cada modelo cuyo artefacto no esté cargado en ese despliegue, como «no disponible en este servidor». Si el
 sistema mixto carga solo uno de sus dos componentes, `/api/modelos` lo informa
-como «degradado», la web lo deshabilita igualmente y la emisión mixta se abstiene
+como «degradado», y la emisión mixta se abstiene
 cuando falta el componente con viento. Los
 endpoints `/api/pronostico` y `/api/seguimiento` aceptan el parámetro `modelo`
 (`model` se mantiene como alias heredado) y rechazan modelos desconocidos con
@@ -648,7 +660,7 @@ registro poda las entradas de auditoría con más de 90 días
 (`KP_RETENCION_DIAS`): cortapisas de abuso casual y de volumen, no seguridad
 frente a un atacante decidido. Nota de despliegue: la instancia en vivo (1 dic 2026) ya sirve esta
 sección: `/api/modelos` responde con el mixto como `defecto`, sus hashes y sus
-cortes (4,1/3,9), y `/health` confirma el modelo de clase y el histórico OMNI2
+cortes canónicos, y `/health` confirma el modelo de clase y el histórico OMNI2
 cargados.
 
 El modo sin viento es habitual justo tras cada cierre de bloque. La ventana de
