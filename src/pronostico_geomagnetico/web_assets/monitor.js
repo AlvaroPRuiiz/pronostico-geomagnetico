@@ -368,11 +368,10 @@ async function actualizarSeguimiento() {
 const BLOQUE_MS = 3 * 3600 * 1000, ESPERA_GFZ_MS = 90 * 1000, REINTENTO_MS = 120 * 1000, MAX_REINTENTOS = 5;
 let automatico, fallos = 0, objetivoMostrado = 0, consultaPendiente = false;
 
-/* Al cerrar cada bloque UTC de 3 h se calcula solo el pronóstico del siguiente.
-   GFZ tarda unos minutos en publicar, así que se espera 90 s y, si aún no hay
-   datos, se reintenta cada 2 min, hasta 5 reintentos (6 intentos en total).
-   La emisión automática usa siempre el modelo de clase: con el mixto seleccionado
-   no hay emisiones automáticas; el mixto emite solo por botón o al cambiar el selector. */
+/* La página calcula al abrirse y vuelve a consultar 90 s tras cada cierre de bloque UTC de 3 h.
+   Si falla, reintenta cada 2 min, hasta 5 reintentos. El POST /api/pronostico llama a emitir()
+   con el modelo mixto Kp+viento por defecto y usa el respaldo sin viento si falta viento.
+   Con KP_EMISION_AUTO=1, el servidor también llama a emitir() por su cuenta tras cada cierre. */
 function programarAutomatico(espera) {
   clearTimeout(automatico);
   const cierre = Math.ceil((Date.now() + 1) / BLOQUE_MS) * BLOQUE_MS;
