@@ -12,6 +12,54 @@ Entre las políticas REC70 y F2 que logran al menos el 70 % de recall en
 validación, se elige la de mayor precisión. No se reajusta el modelo con
 validación. La imputación por medianas se ajusta solo en entrenamiento.
 
+## Resultados finales del experimento cerrado
+
+Detección de bloques de tres horas con Kp ≥ 5, con tres horas de antelación.
+La tabla recoge solo la [configuración congelada](congelacion.json) y su
+[única evaluación final](evaluacion_congelada.json), cerrada en `2aeecf2`.
+
+| Periodo | Recall | Precisión | Tiempo en alerta | Aciertos / bloques de tormenta | Falsas alarmas por acierto |
+|---|---:|---:|---:|---:|---:|
+| Validación 2019–2025 | 70,1 % | 19,7 % | 7,6 % | 307 / 438 | 4,08 (1.252 / 307) |
+| Test 2026 | 61,1 % | 22,6 % | 10,0 % | 55 / 90 | 3,42 (188 / 55) |
+
+Los recuentos se refieren a bloques, no a episodios completos. El resultado
+de test abarca 2.432 bloques. Su cociente se obtiene de las cifras guardadas:
+243 bloques en alerta, de los que 55 fueron aciertos.
+
+### Metodología
+
+Los intervalos de inicio de bloque, en UTC y con límite final excluido,
+fueron `[2000-01-01 00:00, 2018-12-31 00:00)` para el ajuste y
+`[2019-01-01 00:00, 2025-12-31 00:00)` para la validación. En validación
+se eligieron el modelo, el peso de la clase positiva, la política y el corte,
+buscando la mayor precisión entre las opciones con al menos un 70 % de
+recall. Se fijó el boosting con peso positivo 8, política REC70 y umbral
+`0.27804401751130553` en el commit
+[`ec289ba`](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/commit/ec289ba910ef5dc37ba5307f6ea8c748ac387595),
+antes de la única evaluación de 2026 con esa configuración. No hubo
+reajuste posterior.
+
+### Limitaciones
+
+El estudio previo ya había examinado 2026, así que este test no es
+independiente. Solo hay una ventana de test, con 90 bloques de tormenta,
+y en la ejecución congelada no se calcularon intervalos de confianza.
+Al aplicar la misma configuración al periodo posterior, el recall cayó
+del 70,1 % al 61,1 %. No sabemos si esa caída se repetiría en otro periodo.
+
+**Conclusión:** el 70 % de recall es alcanzable en validación con unas
+cuatro falsas alarmas por acierto, pero no se mantiene en 2026.
+
+### Comparaciones exploratorias
+
+Las comparaciones previas con el mixto y la persistencia se conservan
+aparte en [el archivo exploratorio](exploratorio/RESULTADOS.md). Son
+exploratorias, no evidencia independiente de generalización, y quedan
+fuera de la tabla y la conclusión del experimento congelado.
+
+## Instrucciones de reproducción
+
 Desde la raíz, con Python 3.12 y las dependencias de requirements-lock.txt,
 colocar los archivos verificados en data/control y ejecutar:
 
