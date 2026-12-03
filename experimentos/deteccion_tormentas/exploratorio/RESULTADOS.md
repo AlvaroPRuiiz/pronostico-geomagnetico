@@ -1,5 +1,7 @@
 # Resultados
 
+**Exploratorio, no generalización. 2026 ya fue consultado y estas cifras no pueden reutilizarse para tomar decisiones.**
+
 El CSV v5.1 de política completa se reprodujo sin diferencias. Las filas siguientes son un protocolo nuevo con un solo ajuste.
 
 ## validar

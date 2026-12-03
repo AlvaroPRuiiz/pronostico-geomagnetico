@@ -1,38 +1,47 @@
-# Detección retrospectiva a tres horas
+# Protocolo congelado para la alerta de tormenta
 
-Ejecutar desde la raíz con Python 3.12 y `requirements-lock.txt`. Los datos
-y modelos quedan en `data/`, fuera de Git.
+Objetivo único Kp ≥ 5, emisión tres horas antes del inicio del bloque.
+Kp ≥ 4 queda fuera de esta prueba final. Fechas de inicio de bloques, UTC,
+con límite final excluido: ajuste [2000-01-01, 2018-12-31) y validación
+[2019-01-01, 2025-12-31). Se deja un día de margen en las fronteras.
+Las entradas se construyen con el contrato retrospectivo del repositorio;
+el cierre del bloque no garantiza la disponibilidad de los datos en directo.
 
-```bash
-export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
-python scripts/entrenar_artefactos_mixtos.py --datos data/control --salida data/control-modelos --reusar-descargas --sin-verificar
-export KP_RAW_DIR="$PWD/data/control"
-python experimentos/deteccion_tormentas/estudio.py validar
-python experimentos/deteccion_tormentas/estudio.py test
-```
+La selección compara logística y boosting con pesos positivos 1, 3 y 8.
+Entre las políticas REC70 y F2 que logran al menos el 70 % de recall en
+validación, se elige la de mayor precisión. No se reajusta el modelo con
+validación. La imputación por medianas se ajusta solo en entrenamiento.
 
-Antes de validar, comparar los SHA-256 de las 54 fuentes y de los dos
-Joblib con `manifiesto.json`. El build canónico usa 4,1/3,9; el 30/90
-histórico del README corresponde a un artefacto anterior con 4,3/3,9.
-Para reproducir el anexo, ejecutar `horizonte5.py` para 0, 3, 6, 9, 12 y
-24 desde un directorio de salida aparte y después `an7.py` desde allí,
-manteniendo `KP_RAW_DIR`. El anexo usa ventanas anuales y sus propias
-reglas de cobertura y corte. No mezclar sus cifras con las de este estudio.
+Desde la raíz, con Python 3.12 y las dependencias de requirements-lock.txt,
+colocar los archivos verificados en data/control y ejecutar:
 
-Se ajusta hasta el 30/12/2023 incluido y se usa 2024–2025 sin el último
-día para elegir el modelo y los cortes. La configuración congelada se
-guarda en Joblib (solo cargar el fichero local de confianza); los informes
-JSON guardan su hash. 2026 ya fue examinado en estudios anteriores y no
-es un test virgen. La hora de cierre no demuestra disponibilidad efectiva
-de los registros retrospectivos en producción.
+    OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 python -m experimentos.deteccion_tormentas.protocolo seleccionar
 
-Se emplea la rejilla común con observación, mixto con respaldo y
-persistencia. La imputación por mediana se ajusta solo en entrenamiento.
-REC70 maximiza precisión entre cortes que alcanzan el objetivo en validación,
-sin separar empates. La precisión a recall ≥70 % en test es una comparación
-descriptiva de curvas, no una política operativa ajustada en test.
-El IC pareado usa 1.000 réplicas de ventanas de siete días en UTC. El Brier
-de los clasificadores ponderados se refiere a sus probabilidades crudas,
-sin calibración. PR-AUC se resume como AP. Los episodios son rachas
-contiguas de bloques por encima del umbral; precisión, cobertura e inicio
-se informan por racha, y F2/TSS/HSS/AP/Brier por bloque.
+Esta fase abre únicamente fuentes 2000–2025. Se guardan los hashes de los
+archivos usados, modelo y configuración. Tras commitear protocolo y
+congelación, ejecutar el mismo comando con test en lugar de seleccionar.
+La prueba crea un marcador exclusivo antes de leer 2026 y solo evalúa el
+modelo y corte comprometidos. El modelo binario permanece local.
+Los scripts y notebooks históricos fuera de esta carpeta no forman parte
+del protocolo y no deben ejecutarse durante selección.
+
+## Inventario del uso anterior de 2026
+
+- Se consultó el README de producción y el agregado y desglose anual del
+  anexo v5.1. El anexo se reprodujo para seis horizontes, con y sin
+  abstención, respaldo y cortes F1/REC.
+- Se descargaron y verificaron Kp_def2026.wdc y omni2_2026.dat. El build
+  canónico anterior cargó esos archivos; entrenamiento y corte usaron
+  fechas anteriores.
+- El estudio previo cargó 2026 al construir la matriz, incluso en la fase
+  de validación. En la fase de test calculó métricas para Kp ≥ 4 y Kp ≥ 5,
+  candidatos congelados con REC70/F2, mixto, persistencia, corte de
+  producción, métricas por episodio y curvas a recall comparable con IC.
+  Se comunicaron dichos resultados y la recomendación de no sustituir el mixto.
+- Los resultados anteriores se conservan en exploratorio/ exclusivamente
+  para auditoría. Son cifras contaminadas: exploratorias, no generalización.
+  Los archivos JSON de esa carpeta también se rigen por esta etiqueta.
+
+La nueva selección no lee esos informes ni archivos de 2026. La exposición
+previa no se puede deshacer: la prueba congelada sigue siendo retrospectiva
+sobre un periodo conocido, no evidencia independiente de generalización.
