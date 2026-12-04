@@ -66,3 +66,38 @@ def test_hf_sin_token_lanza_error_propio(monkeypatch):
 
     with pytest.raises(AIClientError):
         complete("hf", "hola")
+
+
+def test_groq_usa_el_modelo_del_entorno_con_cliente_simulado(monkeypatch):
+    monkeypatch.setenv("GROQ_MODEL", "modelo/de-prueba")
+    cliente = _ClienteFalso()
+
+    respuesta = complete("groq", "hola", client=cliente)
+
+    assert respuesta.provider == "groq"
+    assert cliente.llamadas[0]["model"] == "modelo/de-prueba"
+
+
+def test_groq_sin_clave_lanza_error_propio(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr("src.pronostico_geomagnetico.ai_client.load_dotenv", lambda: None)
+
+    with pytest.raises(AIClientError):
+        complete("groq", "hola")
+
+
+@pytest.mark.groq_real
+def test_groq_llamada_real():
+    """Una llamada real. Se salta sin GROQ_API_KEY, así el CI sigue siendo offline."""
+    import os
+
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    if not os.getenv("GROQ_API_KEY"):
+        pytest.skip("Sin GROQ_API_KEY: no se hace la llamada real.")
+
+    respuesta = complete("groq", "Resume en una frase: Kp 2.00 es una actividad geomagnética tranquila.")
+
+    assert respuesta.provider == "groq"
+    assert respuesta.text.strip()
