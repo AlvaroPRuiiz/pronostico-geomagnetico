@@ -12,13 +12,13 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import joblib
 import pandas as pd
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.exceptions import InconsistentVersionWarning
@@ -233,6 +233,26 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             tarea.cancel()
 
     app = FastAPI(title="Pronóstico geomagnético", lifespan=iniciar)
+
+    @app.middleware("http")
+    async def registrar_peticion(request: Request, call_next):
+        # Una línea por petición con request_id, ruta, código y duración. Sin cuerpo ni query.
+        identificador = uuid4().hex[:12]
+        inicio = time.perf_counter()
+        try:
+            respuesta = await call_next(request)
+        except Exception:
+            LOG.exception("peticion_fallida request_id=%s metodo=%s ruta=%s",
+                          identificador, request.method, request.url.path)
+            respuesta = JSONResponse(
+                {"error": {"code": "internal_error", "message": "Error interno",
+                           "request_id": identificador}}, status_code=500)
+        nivel = LOG.error if respuesta.status_code >= 500 else LOG.info
+        nivel("peticion request_id=%s metodo=%s ruta=%s estado=%d ms=%.1f", identificador,
+              request.method, request.url.path, respuesta.status_code,
+              (time.perf_counter() - inicio) * 1000)
+        respuesta.headers["X-Request-ID"] = identificador
+        return respuesta
     app.mount("/assets", StaticFiles(directory=Path(__file__).with_name("web_assets")), name="assets")
 
     @app.get("/", include_in_schema=False)
@@ -242,8 +262,10 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
     @app.get("/health")
     def health():
         disponible = app.state.operativo is not None or app.state.modelo is not None
-        return {"estado": "ok" if disponible else "degradado", "modelo": app.state.info,
-                "modelo_operativo": app.state.info_operativo}
+        checks = {"modelo_historico": "ok" if app.state.modelo is not None else "no disponible",
+                  "modelo_operativo": "ok" if app.state.operativo is not None else "no disponible"}
+        return {"estado": "ok" if disponible else "degradado", "checks": checks,
+                "modelo": app.state.info, "modelo_operativo": app.state.info_operativo}
 
     @app.get("/api/modelos")
     def modelos():
