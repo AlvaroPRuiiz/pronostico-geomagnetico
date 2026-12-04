@@ -59,3 +59,25 @@ def test_evaluar_modelo_compara_con_persistencia(tmp_path, monkeypatch):
     assert set(resultado["modelo"]) >= {"mae", "rmse", "mae_tormentas"}
     assert resultado["persistencia"]["mae"] >= 0
     json.dumps(resultado)
+
+
+def test_predict_muestra_el_kp_aunque_falle_el_cliente_hf(monkeypatch, capsys):
+    from src.pronostico_geomagnetico import predict
+    from src.pronostico_geomagnetico.exceptions import AIClientError
+
+    def cliente_roto(proveedor, prompt):
+        raise AIClientError("sin respuesta")
+
+    monkeypatch.setattr(predict, "load_omni", lambda ruta: None)
+    monkeypatch.setattr(predict, "validate_omni", lambda d: None)
+    monkeypatch.setattr(predict, "preprocess_omni", lambda d: d)
+    monkeypatch.setattr(predict, "predecir_kp", lambda d, e, m: 2.5)
+    monkeypatch.setattr(predict, "complete", cliente_roto)
+    monkeypatch.setattr("sys.argv", [
+        "predict", "--input", "x.csv", "--model", "m.joblib",
+        "--emision", "2024-01-01 03:00", "--provider", "hf",
+    ])
+
+    predict.main()
+
+    assert "Kp predicho: 2.50" in capsys.readouterr().out
