@@ -23,7 +23,7 @@ def main() -> None:
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--emision", required=True, help="Fecha y hora UTC de emisión.")
-    parser.add_argument("--provider", choices=["mock", "hf"], default="mock")
+    parser.add_argument("--provider", choices=["mock", "hf", "groq"], default="mock")
     args = parser.parse_args()
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"), format="%(levelname)s: %(message)s"

@@ -11,6 +11,8 @@ from .exceptions import AIClientError
 logger = logging.getLogger(__name__)
 
 MODELO_POR_DEFECTO = "openai/gpt-oss-20b"
+GROQ_URL = "https://api.groq.com/openai/v1"
+MODELO_GROQ_POR_DEFECTO = "openai/gpt-oss-120b"
 TIMEOUT_S = 30
 INTENTOS = 3  # una llamada y hasta dos reintentos
 ESPERA_S = 2
@@ -59,5 +61,15 @@ def complete(provider: str, prompt: str, client=None) -> AIResponse:
             client = InferenceClient(api_key=token, provider="auto", timeout=TIMEOUT_S)
         modelo = os.getenv("HF_MODEL", MODELO_POR_DEFECTO)
         return AIResponse(provider="hf", text=_llamar_hf(client, modelo, prompt))
+
+    if provider == "groq":
+        load_dotenv()
+        if client is None:
+            token = os.getenv("GROQ_API_KEY")
+            if not token:
+                raise AIClientError("Falta GROQ_API_KEY en el archivo .env o en el entorno.")
+            client = InferenceClient(base_url=GROQ_URL, api_key=token, timeout=TIMEOUT_S)
+        modelo = os.getenv("GROQ_MODEL", MODELO_GROQ_POR_DEFECTO)
+        return AIResponse(provider="groq", text=_llamar_hf(client, modelo, prompt))
 
     raise ValueError(f"Proveedor no soportado: {provider}")
