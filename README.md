@@ -6,7 +6,23 @@
 
 El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento solar y respaldo de Kp ampliado cuando falta viento. El modelo de clase se conserva como referencia accesible por API.
 
-Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
+## Resumen de 2 minutos (Proyecto III)
+
+**Monitor Kp** pronostica el índice geomagnético Kp del próximo bloque de tres horas UTC y lo muestra en una web con datos reales.
+
+- **Aplicación en producción:** [pronostico-geomagnetico.onrender.com](https://pronostico-geomagnetico.onrender.com) ([salud](https://pronostico-geomagnetico.onrender.com/health)).
+- **Arranque local:** [Arranque local](#arranque-local) (descargar datos, `train`, `uvicorn`).
+- **Flujo:** datos GFZ y NASA OMNI → validación y variables → modelo sklearn → API FastAPI → web de monitorización → Render.
+
+| Requisito del enunciado | Dónde está |
+| --- | --- |
+| Arquitectura modular y README | `src/pronostico_geomagnetico/` y este documento |
+| Datos reales | [Datos](#datos) y [Contrato temporal y fuentes](#contrato-temporal-y-fuentes) |
+| Modelo sklearn e IA (mock justificado) | [Proyecto II](#proyecto-ii-pronóstico-geomagnético) y `ai_client.py` |
+| Tests y CI | [Tests y CI](#tests-y-ci) |
+| Web y API sobre el backend real | [Arquitectura](#arquitectura) y [Verificación y evidencia](#verificación-y-evidencia) |
+| Despliegue | [Operación y despliegue](#operación-y-despliegue) |
+| Entrenar, inferir y arrancar | [Arranque local](#arranque-local) |
 
 ## Por qué vigilar el Kp
 
@@ -39,13 +55,15 @@ operativa ni una recomendación para maniobrar satélites o redes eléctricas.
 
 ## Proyecto I: carga y calidad de datos
 
+Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
+
 ### Organización
 
 El código está en `src/ventas_app/` y `src/pronostico_geomagnetico/`, y sus pruebas en `tests/ventas/` y `tests/geomagnetico/`. Los datasets se descargan en `data/` (excluida de Git) y los notebooks en `notebooks/`.
 
 En ventas utilizo `SalesRepository` y `CsvSalesRepository`, siguiendo el ejemplo de clase. Los principios SOLID aplicados están explicados en [DESIGN.md](src/ventas_app/DESIGN.md).
 
-## Ejecución
+### Ejecución
 
 Desde la raíz del repositorio, con Python 3.12:
 
@@ -60,28 +78,14 @@ Ventas genera el CSV limpio, `calidad_datos.json` con recuentos e importe total 
 
 OMNI genera un JSON con total de filas, filas completas e incompletas y porcentaje de completas, considerando Bz, densidad de protones, velocidad del viento solar y Kp. Para abrir los notebooks hace falta Jupyter.
 
-## Validación
+### Validación
 
 - **Ventas:** unidades y precio numéricos y mayores que cero. Se separan las filas inválidas y se calcula el importe de las válidas. El CSV del curso tiene **140 válidas y 10 inválidas**.
 - **OMNI:** 55 columnas, fecha y hora válidas, años bisiestos y ausencia de instantes duplicados. Los códigos de datos ausentes se convierten a `NaN` en las cuatro variables seleccionadas.
 
 Ambas aplicaciones utilizan excepciones propias para los errores de carga y validación.
 
-## Tests y CI
-
-```bash
-node tests/js/auto_actualizacion.test.js
-python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
-```
-
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **116 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 72,79 %.
-
-El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
-
-[Ver Actions](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) ·
-![CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions/workflows/ci.yml/badge.svg)
-
-## Datos
+### Datos
 
 Ventas procede de `3_automatizacion_e_ia/Datos/ventas.csv` del repositorio del curso.
 
@@ -127,6 +131,10 @@ intervalo para redactar un resumen. El modo `mock`, usado en los tests,
 devuelve la instrucción recibida sin llamar a la API. El modo `hf` está
 preparado para Hugging Face Inference Providers con `openai/gpt-oss-20b`;
 la llamada real no se ha probado.
+
+El cliente llama a Hugging Face con timeout de 30 s y hasta 3 intentos con espera creciente. Cada fallo se registra. Si el último falla, lanza `AIClientError`. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los mensajes de estado y los errores van por `logging`; `print` queda solo para el resultado que la CLI muestra al usuario (el Kp de `predict.py` y el resumen de `evaluacion.py`). Los tests usan un cliente simulado. Proveedor `groq` (`--provider groq`): usa la capa gratuita de Groq con `GROQ_API_KEY` y el modelo de `GROQ_MODEL` (por defecto `openai/gpt-oss-120b`), ambos en `.env`. Llamada real: el 4 de diciembre de 2026 respondió con ese modelo. Hugging Face (`openai/gpt-oss-20b`) devolvió `402 Payment Required` en la misma fecha con un token gratuito, por eso la llamada real se hizo con Groq. `pytest -m groq_real` repite la llamada y se salta si no hay `GROQ_API_KEY`.
+
+`train.py` es el único que escribe artefactos: guarda el Joblib y, tras entrenar con 2000–2023, evalúa en 2024–2025 frente a la persistencia y escribe `data/processed/metricas_entrenamiento.json`. `predict.py` solo lee el modelo. Ese JSON describe el modelo del Proyecto II; no sustituye a la evaluación operativa de Monitor Kp.
 
 El cliente utiliza la tarea `chat_completion`. En GitHub Actions se ejecuta con el proveedor `mock`, sin credenciales ni llamadas externas.
 
@@ -228,6 +236,20 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los dos modelos. |
 
+### Tests y CI
+
+```bash
+node tests/js/auto_actualizacion.test.js
+python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
+```
+
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **121 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 72,79 %.
+
+El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
+
+[Ver Actions](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) ·
+![CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions/workflows/ci.yml/badge.svg)
+
 ### Guion de seis minutos
 
 | Tiempo | Demo |
@@ -284,6 +306,26 @@ de cron-job.org. Este puede deshabilitar trabajos tras más de 25 fallos seguido
 que se haya emitido un pronóstico nuevo. Para comprobar el ciclo automático hay
 que consultar `GET /api/seguimiento?dias=1` después del cierre y revisar la hora
 de emisión, sin abrir la página ni llamar a `POST /api/pronostico` durante la prueba.
+
+#### Prueba de humo, logs y reversión
+
+Tras cada despliegue, la prueba de humo comprueba, solo con lecturas, que `/health` está en `ok`, que `/api/seguimiento` responde y que la página carga. No emite pronósticos. Termina con `OK` (código 0) o con un mensaje y código distinto de 0:
+
+```bash
+bash scripts/smoke_test.sh https://pronostico-geomagnetico.onrender.com
+```
+
+Cada petición deja una línea de log con `request_id`, método, ruta, código y milisegundos, sin cuerpo ni parámetros, y la respuesta lleva la cabecera `X-Request-ID`. Un fallo no previsto devuelve `500` con un mensaje genérico y ese `request_id`; la traza queda solo en el log. En Render los logs salen por la salida estándar y se buscan por `request_id`.
+
+`/health` devuelve `estado` (`ok` o `degradado`) y `checks` con el estado de cada modelo. Responde siempre `200`, también cuando está degradado, para que el ping no cuente un modelo ausente como caída del proceso.
+
+Si la prueba falla después de un despliegue:
+
+1. En Render, abrir **Events**, elegir el despliegue anterior que funcionaba y pulsar **Rollback**.
+2. Después, `git revert <commit>` y push, para que la rama desplegada vuelva a estar sana.
+3. Repetir la prueba de humo y anotar aquí la versión activa.
+
+Demo lista en tres comandos, con los datos ya descargados y los modelos entrenados (ver [Arranque local](#arranque-local)): `uvicorn src.pronostico_geomagnetico.web:crear_app --factory --port 8013`, luego `bash scripts/smoke_test.sh` y abrir `http://127.0.0.1:8013`.
 
 #### Límites y mantenimiento
 

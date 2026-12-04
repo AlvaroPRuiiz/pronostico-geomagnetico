@@ -194,3 +194,40 @@ def test_seguimiento_cuenta_solo_la_primera_emision_de_cada_bloque(tmp_path):
     r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
     assert r["emisiones"] == 2 and len(r["serie"]) == 1
     assert r["serie"][0]["kp_previsto"] == 3.0
+
+
+def test_peticion_deja_request_id_en_cabecera_y_log(tmp_path, caplog):
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe")
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        with TestClient(app) as cliente:
+            respuesta = cliente.get("/health?clave=dato-secreto")
+    identificador = respuesta.headers["X-Request-ID"]
+    lineas = [r.getMessage() for r in caplog.records if "peticion request_id=" in r.getMessage()]
+    assert any(identificador in linea and "ruta=/health" in linea and "estado=200" in linea
+               for linea in lineas)
+    assert "dato-secreto" not in caplog.text
+
+
+def test_error_inesperado_devuelve_500_limpio_con_request_id(tmp_path, caplog):
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe")
+
+    @app.get("/fallo-de-prueba")
+    def fallo():
+        raise RuntimeError("detalle-interno")
+
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        with TestClient(app, raise_server_exceptions=False) as cliente:
+            respuesta = cliente.get("/fallo-de-prueba")
+    cuerpo = respuesta.json()["error"]
+    assert respuesta.status_code == 500
+    assert cuerpo["code"] == "internal_error" and cuerpo["request_id"] == respuesta.headers["X-Request-ID"]
+    assert "detalle-interno" not in respuesta.text and "Traceback" not in respuesta.text
+    assert cuerpo["request_id"] in caplog.text and "detalle-interno" in caplog.text
+
+
+def test_salud_incluye_checks_por_modelo(tmp_path):
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe")
+    with TestClient(app) as cliente:
+        salud = cliente.get("/health").json()
+    assert salud["estado"] == "degradado"
+    assert salud["checks"] == {"modelo_historico": "no disponible", "modelo_operativo": "no disponible"}

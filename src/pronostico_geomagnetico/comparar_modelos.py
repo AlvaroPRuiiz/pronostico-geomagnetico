@@ -6,6 +6,7 @@ os.environ["OMP_NUM_THREADS"] = "2"
 import json
 import hashlib
 import argparse
+import logging
 
 import joblib
 from pathlib import Path
@@ -160,6 +161,9 @@ def ejecutar(anio, x, y, kp, salida):
     return r
 
 
+logger = logging.getLogger(__name__)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--datos", type=Path, default=Path("data/raw"))
@@ -167,6 +171,7 @@ def main():
         "--salida", type=Path, default=Path("data/processed/comparacion_modelos")
     )
     args = parser.parse_args()
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(levelname)s: %(message)s")
     P = args.datos
     args.salida.mkdir(parents=True, exist_ok=True)
     kp = (
@@ -246,7 +251,7 @@ def main():
     resultado = {}
     for anio in range(2019, 2027):
         resultado[str(anio)] = ejecutar(anio, x, y, kp, args.salida)
-        print(anio, resultado[str(anio)]["elegido_validacion"], flush=True)
+        logger.info("%s %s", anio, resultado[str(anio)]["elegido_validacion"])
     metadatos = {
         "corte_tormenta": resultado["2026"]["viento_regresion"]["test"]["corte"],
         "sha256_modelo": hashlib.sha256(ruta_modelo.read_bytes()).hexdigest(),
