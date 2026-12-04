@@ -63,7 +63,7 @@ El código está en `src/ventas_app/` y `src/pronostico_geomagnetico/`, y sus pr
 
 En ventas utilizo `SalesRepository` y `CsvSalesRepository`, siguiendo el ejemplo de clase. Los principios SOLID aplicados están explicados en [DESIGN.md](src/ventas_app/DESIGN.md).
 
-## Ejecución
+### Ejecución
 
 Desde la raíz del repositorio, con Python 3.12:
 
@@ -78,28 +78,14 @@ Ventas genera el CSV limpio, `calidad_datos.json` con recuentos e importe total 
 
 OMNI genera un JSON con total de filas, filas completas e incompletas y porcentaje de completas, considerando Bz, densidad de protones, velocidad del viento solar y Kp. Para abrir los notebooks hace falta Jupyter.
 
-## Validación
+### Validación
 
 - **Ventas:** unidades y precio numéricos y mayores que cero. Se separan las filas inválidas y se calcula el importe de las válidas. El CSV del curso tiene **140 válidas y 10 inválidas**.
 - **OMNI:** 55 columnas, fecha y hora válidas, años bisiestos y ausencia de instantes duplicados. Los códigos de datos ausentes se convierten a `NaN` en las cuatro variables seleccionadas.
 
 Ambas aplicaciones utilizan excepciones propias para los errores de carga y validación.
 
-## Tests y CI
-
-```bash
-node tests/js/auto_actualizacion.test.js
-python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
-```
-
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **121 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 72,79 %.
-
-El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
-
-[Ver Actions](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) ·
-![CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions/workflows/ci.yml/badge.svg)
-
-## Datos
+### Datos
 
 Ventas procede de `3_automatizacion_e_ia/Datos/ventas.csv` del repositorio del curso.
 
@@ -146,7 +132,7 @@ devuelve la instrucción recibida sin llamar a la API. El modo `hf` está
 preparado para Hugging Face Inference Providers con `openai/gpt-oss-20b`;
 la llamada real no se ha probado.
 
-El cliente llama a Hugging Face con timeout de 30 s y hasta 3 intentos con espera creciente. Cada fallo se registra. Si el último falla, lanza `AIClientError`. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los tests usan un cliente simulado. Proveedor `groq` (`--provider groq`): usa la capa gratuita de Groq con `GROQ_API_KEY` y el modelo de `GROQ_MODEL` (por defecto `openai/gpt-oss-120b`), ambos en `.env`. Llamada real: el 4 de diciembre de 2026 respondió con ese modelo. Hugging Face (`openai/gpt-oss-20b`) devolvió `402 Payment Required` en la misma fecha con un token gratuito, por eso la llamada real se hizo con Groq. `pytest -m groq_real` repite la llamada y se salta si no hay `GROQ_API_KEY`.
+El cliente llama a Hugging Face con timeout de 30 s y hasta 3 intentos con espera creciente. Cada fallo se registra. Si el último falla, lanza `AIClientError`. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los mensajes de estado y los errores van por `logging`; `print` queda solo para el resultado que la CLI muestra al usuario (el Kp de `predict.py` y el resumen de `evaluacion.py`). Los tests usan un cliente simulado. Proveedor `groq` (`--provider groq`): usa la capa gratuita de Groq con `GROQ_API_KEY` y el modelo de `GROQ_MODEL` (por defecto `openai/gpt-oss-120b`), ambos en `.env`. Llamada real: el 4 de diciembre de 2026 respondió con ese modelo. Hugging Face (`openai/gpt-oss-20b`) devolvió `402 Payment Required` en la misma fecha con un token gratuito, por eso la llamada real se hizo con Groq. `pytest -m groq_real` repite la llamada y se salta si no hay `GROQ_API_KEY`.
 
 `train.py` es el único que escribe artefactos: guarda el Joblib y, tras entrenar con 2000–2023, evalúa en 2024–2025 frente a la persistencia y escribe `data/processed/metricas_entrenamiento.json`. `predict.py` solo lee el modelo. Ese JSON describe el modelo del Proyecto II; no sustituye a la evaluación operativa de Monitor Kp.
 
@@ -249,6 +235,20 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los dos modelos. |
+
+### Tests y CI
+
+```bash
+node tests/js/auto_actualizacion.test.js
+python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
+```
+
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **121 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 72,79 %.
+
+El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
+
+[Ver Actions](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) ·
+![CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions/workflows/ci.yml/badge.svg)
 
 ### Guion de seis minutos
 
