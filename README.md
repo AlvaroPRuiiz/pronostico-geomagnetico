@@ -146,7 +146,7 @@ devuelve la instrucción recibida sin llamar a la API. El modo `hf` está
 preparado para Hugging Face Inference Providers con `openai/gpt-oss-20b`;
 la llamada real no se ha probado.
 
-El cliente llama a Hugging Face con timeout de 30 s y hasta 3 intentos con espera creciente. Cada fallo se registra. Si el último falla, lanza `AIClientError`. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los tests usan un cliente simulado.
+El cliente llama a Hugging Face con timeout de 30 s y hasta 3 intentos con espera creciente. Cada fallo se registra. Si el último falla, lanza `AIClientError`. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los tests usan un cliente simulado. Proveedor `groq` (`--provider groq`): usa la capa gratuita de Groq con `GROQ_API_KEY` y el modelo de `GROQ_MODEL` (por defecto `openai/gpt-oss-120b`), ambos en `.env`. Llamada real: el 4 de diciembre de 2026 respondió con ese modelo. Hugging Face (`openai/gpt-oss-20b`) devolvió `402 Payment Required` en la misma fecha con un token gratuito, por eso la llamada real se hizo con Groq. `pytest -m groq_real` repite la llamada y se salta si no hay `GROQ_API_KEY`.
 
 `train.py` es el único que escribe artefactos: guarda el Joblib y, tras entrenar con 2000–2023, evalúa en 2024–2025 frente a la persistencia y escribe `data/processed/metricas_entrenamiento.json`. `predict.py` solo lee el modelo. Ese JSON describe el modelo del Proyecto II; no sustituye a la evaluación operativa de Monitor Kp.
 
