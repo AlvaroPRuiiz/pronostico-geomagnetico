@@ -24,8 +24,6 @@ El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento sol
 | Despliegue | [Operación y despliegue](#operación-y-despliegue) |
 | Entrenar, inferir y arrancar | [Arranque local](#arranque-local) |
 
-Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
-
 ## Por qué vigilar el Kp
 
 La magnetosfera es el entorno dominado por el campo magnético de la Tierra.
@@ -56,6 +54,8 @@ deducen de este Kp. La aplicación es una estimación académica, no una alerta
 operativa ni una recomendación para maniobrar satélites o redes eléctricas.
 
 ## Proyecto I: carga y calidad de datos
+
+Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
 
 ### Organización
 
