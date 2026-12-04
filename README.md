@@ -307,6 +307,26 @@ que se haya emitido un pronóstico nuevo. Para comprobar el ciclo automático ha
 que consultar `GET /api/seguimiento?dias=1` después del cierre y revisar la hora
 de emisión, sin abrir la página ni llamar a `POST /api/pronostico` durante la prueba.
 
+#### Prueba de humo, logs y reversión
+
+Tras cada despliegue, la prueba de humo comprueba, solo con lecturas, que `/health` está en `ok`, que `/api/seguimiento` responde y que la página carga. No emite pronósticos. Termina con `OK` (código 0) o con un mensaje y código distinto de 0:
+
+```bash
+bash scripts/smoke_test.sh https://pronostico-geomagnetico.onrender.com
+```
+
+Cada petición deja una línea de log con `request_id`, método, ruta, código y milisegundos, sin cuerpo ni parámetros, y la respuesta lleva la cabecera `X-Request-ID`. Un fallo no previsto devuelve `500` con un mensaje genérico y ese `request_id`; la traza queda solo en el log. En Render los logs salen por la salida estándar y se buscan por `request_id`.
+
+`/health` devuelve `estado` (`ok` o `degradado`) y `checks` con el estado de cada modelo. Responde siempre `200`, también cuando está degradado, para que el ping no cuente un modelo ausente como caída del proceso.
+
+Si la prueba falla después de un despliegue:
+
+1. En Render, abrir **Events**, elegir el despliegue anterior que funcionaba y pulsar **Rollback**.
+2. Después, `git revert <commit>` y push, para que la rama desplegada vuelva a estar sana.
+3. Repetir la prueba de humo y anotar aquí la versión activa.
+
+Demo lista en tres comandos, con los datos ya descargados y los modelos entrenados (ver [Arranque local](#arranque-local)): `uvicorn src.pronostico_geomagnetico.web:crear_app --factory --port 8013`, luego `bash scripts/smoke_test.sh` y abrir `http://127.0.0.1:8013`.
+
 #### Límites y mantenimiento
 
 | Decisión | Consecuencia |
