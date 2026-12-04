@@ -6,6 +6,24 @@
 
 El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento solar y respaldo de Kp ampliado cuando falta viento. El modelo de clase se conserva como referencia accesible por API.
 
+## Resumen de 2 minutos (Proyecto III)
+
+**Monitor Kp** pronostica el índice geomagnético Kp del próximo bloque de tres horas UTC y lo muestra en una web con datos reales.
+
+- **Aplicación en producción:** [pronostico-geomagnetico.onrender.com](https://pronostico-geomagnetico.onrender.com) ([salud](https://pronostico-geomagnetico.onrender.com/health)).
+- **Arranque local:** [Arranque local](#arranque-local) (descargar datos, `train`, `uvicorn`).
+- **Flujo:** datos GFZ y NASA OMNI → validación y variables → modelo sklearn → API FastAPI → web de monitorización → Render.
+
+| Requisito del enunciado | Dónde está |
+| --- | --- |
+| Arquitectura modular y README | `src/pronostico_geomagnetico/` y este documento |
+| Datos reales | [Datos](#datos) y [Contrato temporal y fuentes](#contrato-temporal-y-fuentes) |
+| Modelo sklearn e IA (mock justificado) | [Proyecto II](#proyecto-ii-pronóstico-geomagnético) y `ai_client.py` |
+| Tests y CI | [Tests y CI](#tests-y-ci) |
+| Web y API sobre el backend real | [Arquitectura](#arquitectura) y [Verificación y evidencia](#verificación-y-evidencia) |
+| Despliegue | [Operación y despliegue](#operación-y-despliegue) |
+| Entrenar, inferir y arrancar | [Arranque local](#arranque-local) |
+
 Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
 
 ## Por qué vigilar el Kp
