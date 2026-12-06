@@ -261,11 +261,16 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
 
     @app.get("/health")
     def health():
-        disponible = app.state.operativo is not None or app.state.modelo is not None
+        # El modelo principal de la aplicación es el sistema mixto (MODELO_DEFECTO):
+        # el servicio solo está "ok" si ese sistema está cargado con sus dos componentes.
+        info_mixto = app.state.modelos.get(MODELO_DEFECTO, (None, {"estado": "no_disponible"}))[1]
+        estado_mixto = info_mixto.get("estado", "no_disponible")
         checks = {"modelo_historico": "ok" if app.state.modelo is not None else "no disponible",
-                  "modelo_operativo": "ok" if app.state.operativo is not None else "no disponible"}
-        return {"estado": "ok" if disponible else "degradado", "checks": checks,
-                "modelo": app.state.info, "modelo_operativo": app.state.info_operativo}
+                  "modelo_operativo": "ok" if app.state.operativo is not None else "no disponible",
+                  "modelo_mixto": estado_mixto}
+        return {"estado": "ok" if estado_mixto == "cargado" else "degradado", "checks": checks,
+                "modelo": app.state.info, "modelo_operativo": app.state.info_operativo,
+                "modelo_mixto": info_mixto}
 
     @app.get("/api/modelos")
     def modelos():

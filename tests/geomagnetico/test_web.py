@@ -75,7 +75,9 @@ def test_web_historico_modelo_real_y_auditoria(historico):
         assert 'id="historico' not in pagina and "Reproducción del Proyecto II" not in pagina
         assert "/api/historico" not in cliente.get("/assets/monitor.js").text
         salud = cliente.get("/health").json()
-        assert salud["estado"] == "ok"
+        assert salud["estado"] == "degradado"
+        assert salud["checks"]["modelo_historico"] == "ok"
+        assert salud["checks"]["modelo_mixto"] == "no_disponible"
         respuesta = cliente.post(f"/api/historico?dia={DIA}")
         assert respuesta.status_code == 200
 
@@ -230,4 +232,5 @@ def test_salud_incluye_checks_por_modelo(tmp_path):
     with TestClient(app) as cliente:
         salud = cliente.get("/health").json()
     assert salud["estado"] == "degradado"
-    assert salud["checks"] == {"modelo_historico": "no disponible", "modelo_operativo": "no disponible"}
+    assert salud["checks"] == {"modelo_historico": "no disponible", "modelo_operativo": "no disponible",
+                               "modelo_mixto": "no_disponible"}

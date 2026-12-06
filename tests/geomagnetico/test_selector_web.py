@@ -73,6 +73,28 @@ def test_api_modelos_refleja_artefactos_cargados(artefactos):
         assert estados == {MODELO_CLASE: "cargado", MODELO_DEFECTO: "cargado"}
 
 
+def test_health_ok_solo_con_sistema_mixto_cargado(artefactos):
+    with TestClient(app_completa(artefactos)) as cliente:
+        salud = cliente.get("/health").json()
+        assert salud["estado"] == "ok"
+        assert salud["checks"]["modelo_mixto"] == "cargado"
+        assert salud["checks"]["modelo_historico"] == "no disponible"
+        assert salud["modelo_mixto"]["componentes"] == {"viento": "cargado", "respaldo": "cargado"}
+
+
+def test_health_degradado_sin_sistema_mixto(tmp_path):
+    operativo = artefacto(tmp_path / "modelo_operativo.joblib", COLUMNAS_KP, None)
+    app = crear_app(ruta_modelo=tmp_path / "sin-historico", ruta_operativo=operativo,
+                    ruta_tormentas=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path / "auditoria",
+                    descargar=fuentes_completas, reloj=RELOJ)
+    with TestClient(app) as cliente:
+        salud = cliente.get("/health").json()
+        assert salud["estado"] == "degradado"
+        assert salud["checks"]["modelo_operativo"] == "ok"
+        assert salud["checks"]["modelo_mixto"] == "no_disponible"
+
+
 def test_arranque_sin_artefactos_mixtos_deja_opcion_no_disponible(tmp_path):
     operativo = artefacto(tmp_path / "modelo_operativo.joblib", COLUMNAS_KP, None)
     app = crear_app(ruta_modelo=tmp_path / "sin-historico", ruta_operativo=operativo,
