@@ -163,6 +163,8 @@ En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Moni
 
 ### Arquitectura
 
+La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente resume el flujo de datos.
+
 ```mermaid
 flowchart LR
     Arch["Archivo GFZ WDC · nowcast y definitivo"] --> Lote["Evaluación CLI · valida tercios y bloques UTC"]
