@@ -226,14 +226,19 @@ let resumenPedido = null;
 // llega una plantilla local; el Kp nunca depende de este paso.
 function cargarResumen(r) {
   const caja = el("resumen-ia");
-  if (r.estado !== "emitido" || !r.auditoria_id) { caja.hidden = true; return; }
+  if (r.estado !== "emitido" || !r.auditoria_id) { resumenPedido = null; caja.hidden = true; return; }
   if (resumenPedido === r.auditoria_id) return;
-  resumenPedido = r.auditoria_id;
-  api("/api/pronosticos/" + r.auditoria_id + "/resumen").then(x => {
+  const id = r.auditoria_id;
+  resumenPedido = id;
+  texto("resumen-ia-texto", "Generando resumen…");
+  texto("resumen-ia-origen", "");
+  caja.hidden = false;
+  api("/api/pronosticos/" + id + "/resumen").then(x => {
+    if (resumenPedido !== id) return; // llegó tarde: ya hay otro pronóstico en pantalla
     texto("resumen-ia-texto", x.texto);
     texto("resumen-ia-origen", x.generado_con_ia ? "(generado con IA: Groq)" : "(texto de plantilla local, sin IA)");
     caja.hidden = false;
-  }).catch(() => { resumenPedido = null; caja.hidden = true; });
+  }).catch(() => { if (resumenPedido === id) { resumenPedido = null; caja.hidden = true; } });
 }
 
 function mostrarDirecto(r) {
