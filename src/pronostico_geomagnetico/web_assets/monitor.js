@@ -281,7 +281,7 @@ function pintarMetricas(id, c, operativo = false) {
   if (!c.modelo) return;
   contenedor.append(nodo("h3", operativo ? "Métricas de los pares disponibles" : "Métricas en todo el periodo"));
   const recuento = c.bloques + "/" + c.esperados + " bloques comunes · " + numero(c.cobertura * 100, 1) +
-    " % de cobertura · " + c.modelo.tormentas + " tormentas observadas (Kp ≥ 5)";
+    (operativo ? " % de cobertura de observación · " : " % de cobertura · ") + c.modelo.tormentas + " tormentas observadas (Kp ≥ 5)";
   contenedor.append(nodo("p", recuento));
   const comparacion = nodo("div");
   comparacion.className = "metric-bars";
@@ -341,6 +341,10 @@ async function actualizarSeguimiento() {
     (modos.length ? " · " + modos.join(" · ") : ""));
   grafica("operativa", r.serie);
   pintarMetricas("metricas-operativas", r.comparacion, true);
+  const ce = r.cobertura_emision;
+  if (ce && ce.programados) el("metricas-operativas").append(nodo("p",
+    "Cobertura de emisión: " + ce.emitidos + "/" + ce.programados + " bloques cerrados (" +
+    numero(ce.cobertura * 100, 1) + " %)."));
   const cuerpo = el("tabla-operativa");
   cuerpo.replaceChildren();
   for (const fila of [...r.serie].reverse()) {
