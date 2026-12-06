@@ -101,3 +101,43 @@ def test_groq_llamada_real():
 
     assert respuesta.provider == "groq"
     assert respuesta.text.strip()
+
+
+class _ErrorHTTP(Exception):
+    def __init__(self, status_code):
+        super().__init__(f"HTTP {status_code}")
+        self.status_code = status_code
+
+
+class _ClienteHTTP:
+    def __init__(self, error=None, texto="Kp tranquilo."):
+        self.error, self.texto, self.llamadas = error, texto, 0
+
+    def chat_completion(self, **kwargs):
+        self.llamadas += 1
+        if self.error:
+            raise self.error
+        return type("R", (), {"choices": [_Mensaje(self.texto)]})()
+
+
+def test_error_no_transitorio_no_se_reintenta(monkeypatch):
+    monkeypatch.setattr("src.pronostico_geomagnetico.ai_client.time.sleep", lambda s: None)
+    cliente = _ClienteHTTP(_ErrorHTTP(402))
+
+    with pytest.raises(AIClientError, match="Groq"):
+        complete("groq", "hola", client=cliente)
+    assert cliente.llamadas == 1
+
+
+def test_limite_de_peticiones_se_reintenta_y_respeta_intentos(monkeypatch):
+    monkeypatch.setattr("src.pronostico_geomagnetico.ai_client.time.sleep", lambda s: None)
+    cliente = _ClienteHTTP(_ErrorHTTP(429))
+
+    with pytest.raises(AIClientError, match="Groq no respondió tras 2 intentos"):
+        complete("groq", "hola", client=cliente, intentos=2)
+    assert cliente.llamadas == 2
+
+
+def test_respuesta_solo_espacios_es_error_con_nombre_del_proveedor():
+    with pytest.raises(AIClientError, match="Groq"):
+        complete("groq", "hola", client=_ClienteHTTP(texto="   \n"))
