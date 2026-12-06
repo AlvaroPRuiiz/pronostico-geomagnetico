@@ -234,3 +234,11 @@ def test_salud_incluye_checks_por_modelo(tmp_path):
     assert salud["estado"] == "degradado"
     assert salud["checks"] == {"modelo_historico": "no disponible", "modelo_operativo": "no disponible",
                                "modelo_mixto": "no_disponible"}
+
+
+def test_seguimiento_cobertura_solo_con_bloques_cerrados_y_tolera_json_corrupto(tmp_path):
+    from src.pronostico_geomagnetico.registros import seguimiento
+    (tmp_path / "directo").mkdir()
+    (tmp_path / "directo" / "roto.json").write_text("{no es json", encoding="utf-8")
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
+    assert r["emisiones"] == 0 and r["comparacion"]["esperados"] == 0

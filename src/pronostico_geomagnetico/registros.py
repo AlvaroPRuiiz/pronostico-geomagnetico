@@ -75,9 +75,12 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
     modos = {}
     vigente = None
     for ruta in (carpeta / "directo").glob("*.json"):
-        r = leer_auditoria(ruta)
-        if r["modelo"]["version"] != version or pd.Timestamp(r["objetivo_inicio"]) < desde:
-            continue
+        try:
+            r = leer_auditoria(ruta)
+            if r["modelo"]["version"] != version or pd.Timestamp(r["objetivo_inicio"]) < desde:
+                continue
+        except (ValueError, KeyError, TypeError, OSError):
+            continue  # un registro ilegible no tumba el seguimiento
         emisiones += 1
         if r.get("modo_modelo"):
             modos[r["modo_modelo"]] = modos.get(r["modo_modelo"], 0) + 1
@@ -97,9 +100,11 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
             "cerrado": pd.Timestamp(pronostico["objetivo_fin"]) <= ahora,
         })
 
-    comparacion = (resumen_comparacion(pd.DataFrame(serie), len(serie))
-                   if serie else {"bloques": 0, "esperados": 0, "cobertura": None})
     cerrados = sum(fila["cerrado"] for fila in serie)
+    # Cobertura de observación: solo bloques ya cerrados, que son los que pueden tener observación.
+    de_cerrados = [fila for fila in serie if fila["cerrado"]]
+    comparacion = (resumen_comparacion(pd.DataFrame(de_cerrados), len(de_cerrados))
+                   if de_cerrados else {"bloques": 0, "esperados": 0, "cobertura": None})
     # Cobertura de emisión: bloques cerrados del periodo con al menos una emisión frente a
     # los que el servicio debía cubrir. Es distinta de la cobertura de observación
     # (pares pronóstico-observación sobre bloques emitidos), que está en "comparacion".
