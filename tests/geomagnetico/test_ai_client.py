@@ -141,3 +141,11 @@ def test_limite_de_peticiones_se_reintenta_y_respeta_intentos(monkeypatch):
 def test_respuesta_solo_espacios_es_error_con_nombre_del_proveedor():
     with pytest.raises(AIClientError, match="Groq"):
         complete("groq", "hola", client=_ClienteHTTP(texto="   \n"))
+
+
+def test_errores_de_transporte_httpx_son_transitorios():
+    import httpx
+
+    from src.pronostico_geomagnetico.ai_client import _transitorio
+    assert _transitorio(httpx.ReadTimeout("lento")) and _transitorio(httpx.ConnectError("sin red"))
+    assert not _transitorio(ValueError("x"))
