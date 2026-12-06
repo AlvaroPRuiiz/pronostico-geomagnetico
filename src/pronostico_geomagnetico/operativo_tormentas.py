@@ -7,7 +7,7 @@ import pandas as pd
 from .features import BLOQUE
 from .fuentes import FUENTE_GFZ, LOG, leer_kp_gfz, url_gfz
 from .operativo import proximo_bloque
-from .tormentas import RETARDOS_HORAS, matriz_tormentas, viento_recibido
+from .tormentas import COLUMNAS_VIENTO, RETARDOS_HORAS, matriz_tormentas, viento_recibido
 
 
 def emitir_tormentas(
@@ -46,8 +46,6 @@ def emitir_tormentas(
         try:
             viento, detalle = viento_recibido(descargar, reloj, objetivo)
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
-            from .tormentas import COLUMNAS_VIENTO
-
             viento = pd.DataFrame(columns=COLUMNAS_VIENTO, dtype=float)
             detalle = {
                 "minutos_viento_validos": 0,
