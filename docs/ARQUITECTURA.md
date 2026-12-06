@@ -13,7 +13,7 @@ KPIs con los que se mide el sistema (todos salen del propio repositorio):
 | KPI | Dónde se mide |
 | --- | --- |
 | Error absoluto medio (MAE) frente a la persistencia | `evaluacion.py`, pestaña Evaluación, `/api/seguimiento` |
-| Detección de tormentas (Kp ≥ 5): recall y precisión | `evaluacion.py` |
+| Detección de tormentas (Kp ≥ 5): recall y precisión | `evaluacion.py` (modelo de clase) y `comparar_modelos.py` (sistema mixto; tabla en el README) |
 | Anticipación de cada emisión (objetivo menos emisión) | registro de emisión, `anticipacion_segundos` |
 | Cobertura operativa: bloques emitidos frente a esperados | `seguimiento()` en `registros.py` |
 
@@ -26,12 +26,12 @@ flowchart LR
       OMNI["NASA OMNI2: archivos anuales"]
       NOAA["NOAA SWPC: viento solar en L1"]
     end
-    GFZ --> Carga["Carga y validación"]
-    OMNI --> Carga
-    NOAA --> Carga
-    Carga -->|"válido"| Raw["data/raw: copia fiel, hash en manifiesto.json"]
+    GFZ -->|"descarga"| Raw["data/raw: copia fiel, hash en manifiesto.json"]
+    OMNI -->|"descarga"| Raw
+    Carga["Lectura y validación"]
+    Raw -->|"lectura y validación"| Carga
     Carga -.->|"rechazado, con motivo"| Rech["Respuesta sin pronóstico y motivo"]
-    Raw --> Feat["Variables: retardos Kp, viento, calendario"]
+    Carga -->|"válido"| Feat["Variables: retardos Kp, viento, calendario"]
     Feat --> Entr["Entrenamiento y evaluación temporal"]
     Entr --> Art["data/processed: modelos Joblib con sha256, métricas JSON y CSV"]
     GFZ --> Vivo["Bloques cerrados en vivo"]
@@ -44,6 +44,7 @@ flowchart LR
     Reg --> API
     Seg --> API
     API --> Web["Web Monitor Kp: directo, observado y evaluación"]
+    Reg -.->|"evidencia para decidir reentrenar, a mano"| Entr
     Web --> Usuario["Operador de comunicaciones, GNSS o espacio"]
 ```
 
@@ -91,7 +92,7 @@ erDiagram
         timestamp emision
         timestamp recepcion
         float kp_previsto
-        float kp_persistencia
+        float kp_persistencia "solo si estado es emitido"
         float anticipacion_segundos
         string estado "emitido o sin_pronostico"
         string motivo
@@ -128,12 +129,12 @@ La versión del modelo viaja en cada emisión para poder comparar versiones y ex
 | --- | --- | --- |
 | Planificación | Tarea de fondo de FastAPI (`KP_EMISION_AUTO=1`) que espera al cierre de cada bloque UTC y suma 90 s para dar margen a GFZ. | `web.py` |
 | Reintentos | Hasta 5 reintentos con 2 min entre ellos. Después espera al siguiente cierre; un fallo no detiene el ciclo. | `web.py` |
-| Dependencias | La inferencia solo corre si hay tres bloques cerrados válidos, el modelo está cargado y el reloj es coherente. | `operativo.py` |
+| Dependencias | La inferencia solo corre si hay tres bloques cerrados válidos, el modelo está cargado y el reloj es coherente. | `operativo.py` (Kp de GFZ) y `operativo_tormentas.py` (sistema mixto) |
 | Calidad y rechazo | Marcas UTC de tres horas, valores finitos entre 0 y 9, una fila por bloque. NOAA: calidad válida, `active=true`, mismo satélite, sin duplicados ni futuro. Ante datos malos no se emite: la API devuelve `sin_pronostico` con motivo (`fuente_no_disponible`, `datos_caducados`, `datos_incompletos`, `modelo_no_disponible`, `reloj_inconsistente`, `inferencia_invalida`, `cambio_bloque`). | `fuentes.py`, `operativo.py` |
-| Degradación controlada | Si el viento en vivo llega incompleto, emite con el modelo de respaldo solo Kp y lo declara en el registro. | `operativo.py` |
+| Degradación controlada | Si el viento en vivo llega incompleto, emite con el modelo de respaldo solo Kp y lo declara en el registro. | `operativo_tormentas.py` |
 | Idempotencia | Escritura atómica, identificador único por emisión y modelo verificado por hash. Repetir una emisión no corrompe el registro ni duplica el resultado: el seguimiento cuenta solo la primera emisión de cada bloque y versión. Tras un reinicio con disco efímero el servidor puede volver a emitir el bloque en curso y el historial previo se pierde. | `registros.py` |
 | Recuperación | Los datos raw y los hashes permiten regenerar los artefactos con `scripts/entrenar_artefactos_mixtos.py`, que verifica el manifiesto y termina con error si algo difiere. | `scripts/` |
-| Monitorización | `GET /health` con el estado de los dos modelos. Una línea de log por petición con `request_id`, ruta, código y duración. UptimeRobot (5 min) y cron-job.org (10 min) hacen ping a `/health`. | `web.py` |
+| Monitorización | `GET /health` con el estado de los dos modelos. Una línea de log por petición con `request_id`, ruta, código y duración. UptimeRobot (5 min) y cron-job.org (10 min) hacen ping a `/health`; su configuración está en sus paneles, fuera del repositorio. | `web.py` |
 | Integración continua | GitHub Actions ejecuta las pruebas offline con cobertura mínima del 60 %. | `.github/workflows/ci.yml` |
 
 ## 5. Flujo de negocio
@@ -150,7 +151,7 @@ flowchart LR
     H --> I["Evidencia para mantener o cambiar el modelo"]
 ```
 
-Por qué el umbral está en 4: se eligió maximizando el F1 de detección de tormentas (Kp ≥ 5) en validación 2024-2025, no en 2026 (ver README, corte de decisión). Con ese corte, en 2026 hay 30 tormentas detectadas, 26 falsas alarmas y 60 omitidas: precisión del 54 % y recall del 33 %. No se ha cuantificado el coste real de una falsa alarma frente a una omisión para un operador concreto, porque depende de su servicio. Con ese dato el corte se movería hacia más recall o más precisión; hoy es un equilibrio neutro.
+Dos umbrales distintos. La línea de zona de riesgo de la web está fijada en Kp previsto 4 (`RANGOS_RIESGO` en `monitor.js`) y muestra el rango real de Kp observado en validación 2024-2025 para cada tramo. El corte de detección de tormentas del modelo (4,1 con viento y 3,9 sin viento en el artefacto canónico) se eligió maximizando el F1 en validación 2024-2025, no en 2026 (README, corte de decisión). Con el artefacto medido en la evaluación publicada (corte 4,3), en 2026 hay 30 tormentas detectadas, 26 falsas alarmas y 60 omitidas: precisión del 54 % y recall del 33 %. No se ha cuantificado el coste real de una falsa alarma frente a una omisión para un operador concreto, porque depende de su servicio. Con ese dato el corte se movería hacia más recall o más precisión; hoy es un equilibrio neutro.
 
 Límite que se declara: el modelo reduce el MAE frente a la persistencia (0,732 frente a 0,854, enero a octubre de 2026) pero detecta una parte de las tormentas, no todas (enero a octubre de 2026: 30 de 90 bloques de tormenta, con 26 falsas alarmas). Por eso la web habla de zona de riesgo y no de alerta de tormenta. El año 2026 ya se había consultado en estudios previos, así que no es un test intacto.
 
