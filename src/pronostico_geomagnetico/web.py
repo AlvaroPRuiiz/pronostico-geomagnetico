@@ -33,6 +33,7 @@ from .operativo import COLUMNAS_KP, METODO_KP, emitir_kp
 from .modelos import MODELOS, MODELO_CLASE, MODELO_DEFECTO
 from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
+from .resumen import Resumidor
 from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer_auditoria,
                        mejor_observacion, seguimiento)
 from .validator import validate_omni
@@ -110,7 +111,7 @@ def reproducir_dia(dia, carpeta, modelo, reloj):
 
 def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
               descargar=descargar_json, reloj=ahora_utc, *, ruta_operativo=None,
-              carpeta_evaluacion=None, ruta_tormentas=None) -> FastAPI:
+              carpeta_evaluacion=None, ruta_tormentas=None, completar=complete) -> FastAPI:
     load_dotenv()
     ruta_modelo = Path(ruta_modelo or os.getenv("KP_MODEL_PATH", "data/processed/modelo_kp.joblib"))
     carpeta_omni = Path(carpeta_omni or os.getenv("KP_OMNI_DIR", "data/raw"))
@@ -306,6 +307,17 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         ahora = reloj()
         return seguimiento(carpeta_auditoria, elegir(modelo or model or MODELO_DEFECTO)[1]["version"],
                            ahora - pd.Timedelta(days=dias), ahora)
+
+    resumidor = Resumidor(completar)
+
+    @app.get("/api/pronosticos/{identificador}/resumen")
+    def resumen_pronostico(identificador: UUID):
+        """Texto de la emisión redactado por Groq con contexto cerrado, o plantilla local.
+        El Kp no sale de aquí: lo calculó el modelo y ya está en el registro."""
+        ruta = carpeta_auditoria / "directo" / f"{identificador.hex}.json"
+        if not ruta.is_file():
+            raise HTTPException(404, "Pronóstico no encontrado.")
+        return resumidor.resumen(leer_auditoria(ruta))
 
     @app.post("/api/pronosticos/{identificador}/observacion")
     def actualizar_observacion(identificador: UUID, _: None = Depends(limite_post)):
