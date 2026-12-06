@@ -18,7 +18,8 @@ El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento sol
 | --- | --- |
 | Arquitectura modular y README | `src/pronostico_geomagnetico/` y este documento |
 | Datos reales | [Datos](#datos) y [Contrato temporal y fuentes](#contrato-temporal-y-fuentes) |
-| Modelo sklearn e IA (mock justificado) | [Proyecto II](#proyecto-ii-pronóstico-geomagnético) y `ai_client.py` |
+| Modelo sklearn e IA (resumen en vivo con Groq, plantilla local si falla) | [Proyecto II](#proyecto-ii-pronóstico-geomagnético), `ai_client.py` y `resumen.py` |
+| Declaración de uso de IA | [AI_USAGE.md](AI_USAGE.md) |
 | Tests y CI | [Tests y CI](#tests-y-ci) |
 | Web y API sobre el backend real | [Arquitectura](#arquitectura) y [Verificación y evidencia](#verificación-y-evidencia) |
 | Despliegue | [Operación y despliegue](#operación-y-despliegue) |
@@ -159,6 +160,8 @@ $env:OMP_NUM_THREADS = '2'
 .\.venv\Scripts\python.exe -m src.pronostico_geomagnetico.evaluacion --descargar
 .\.venv\Scripts\python.exe -m uvicorn src.pronostico_geomagnetico.web:crear_app --factory --host 127.0.0.1 --port 8013
 ```
+
+Si GFZ actualiza el fichero definitivo de Kp de 2026 después de la fecha de `manifiesto.json`, el paso `entrenar_artefactos_mixtos.py` termina con `BUILD FALLIDO` porque los hashes ya no coinciden. Para reproducir sin esa comprobación, solo en experimentos, añade `--sin-verificar`; el artefacto entregado es el del manifiesto.
 
 En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. `entrenar_artefactos_mixtos.py` descarga sus propios datos (unos 75 MB) y entrena el sistema mixto con viento y su respaldo, el modelo que sirve la web por defecto; sin ese paso la emisión mixta se abstiene. `train` genera el histórico OMNI2 y `evaluacion` el modelo de clase y el informe. El servidor carga los cuatro Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. El arranque anterior sirve para desarrollo local; el despliegue gratuito se describe en [Operación y despliegue](#operación-y-despliegue).
 
