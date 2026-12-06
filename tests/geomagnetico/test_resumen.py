@@ -16,10 +16,12 @@ def test_resumen_usa_groq_si_el_texto_es_fiel():
 
     def falso(proveedor, prompt, **kw):
         llamadas.append((proveedor, kw))
-        return AIResponse("groq", "Se prevé Kp 4,32 entre las 12:00 y las 15:00 UTC.")
+        return AIResponse("groq", "Actividad moderada, conviene vigilar el bloque.")
 
     r = Resumidor(falso).resumen(R)
     assert r["origen"] == "groq" and r["generado_con_ia"] is True
+    assert r["texto"].startswith("Kp previsto 4,32 para el bloque 12:00 a 15:00 UTC.")
+    assert r["texto"].endswith("Actividad moderada, conviene vigilar el bloque.")
     assert llamadas[0][1] == {"intentos": 1, "timeout_s": 8}
 
 
@@ -27,6 +29,23 @@ def test_resumen_descarta_cifras_inventadas():
     falso = lambda p, q, **kw: AIResponse("groq", "Kp 7,80 con tormenta severa a las 14:00.")  # noqa: E731
     r = Resumidor(falso).resumen(R)
     assert r["origen"] == "plantilla_local" and "4,32" in r["texto"]
+
+
+@pytest.mark.parametrize("texto", ["Kp 9 para las 12:00 UTC.", "El Kp previsto es 3,00.",
+                                   "Tormenta confirmada, no hay duda.", "Alerta confirmada.", "  "])
+def test_resumen_descarta_cifras_y_alertas_confirmadas(texto):
+    falso = lambda p, q, **kw: AIResponse("groq", texto)  # noqa: E731
+    assert Resumidor(falso).resumen(R)["origen"] == "plantilla_local"
+
+
+def test_cache_distingue_modo_con_el_mismo_kp():
+    textos = iter(["Con viento.", "Sin viento."])
+    falso = lambda p, q, **kw: AIResponse("groq", next(textos))  # noqa: E731
+    res = Resumidor(falso)
+    a = res.resumen(R)
+    b = res.resumen({**R, "modo_modelo": "kp_ampliado", "nombre_modelo_usado": "Kp ampliado"})
+    assert a["texto"].endswith("Con viento.") and b["texto"].endswith("Sin viento.")
+    assert "respaldo" in b["texto"]
 
 
 def test_resumen_cae_a_plantilla_si_groq_falla():
@@ -39,7 +58,7 @@ def test_resumen_cae_a_plantilla_si_groq_falla():
 
 def test_resumen_una_llamada_por_pronostico():
     n = []
-    falso = lambda p, q, **kw: (n.append(1), AIResponse("groq", "Kp 4,32."))[1]  # noqa: E731
+    falso = lambda p, q, **kw: (n.append(1), AIResponse("groq", "Sin novedades."))[1]  # noqa: E731
     res = Resumidor(falso)
     res.resumen(R)
     res.resumen(dict(R))
@@ -47,8 +66,9 @@ def test_resumen_una_llamada_por_pronostico():
 
 
 def test_texto_fiel_y_plantilla():
-    assert texto_fiel(plantilla_local(R), R)
+    assert texto_fiel("Actividad baja.", R)
     assert not texto_fiel("Kp 8,1", R)
+    assert "4,32" in plantilla_local(R)
 
 
 def test_endpoint_resumen_no_cambia_el_kp(artefactos):  # noqa: F811
