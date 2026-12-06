@@ -96,7 +96,7 @@ erDiagram
         float kp_previsto
         float kp_persistencia "solo si estado es emitido"
         float anticipacion_segundos
-        string estado "emitido o sin_pronostico"
+        string estado "emitido (las respuestas sin_pronostico no se registran)"
         string motivo
         json entradas
         json mediciones "inicio, fin, kp, calidad"
