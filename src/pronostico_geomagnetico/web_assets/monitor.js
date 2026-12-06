@@ -28,7 +28,7 @@ const horasMinutos = segundos => {
 };
 const motivos = {
   fuente_no_disponible: "No se pudo consultar la fuente. Vuelve a intentarlo.",
-  datos_incompletos: "GFZ aún no contiene los bloques de Kp que necesita el modelo (hasta nueve consecutivos, según el modo). Vuelve a consultar tras unos minutos.",
+  datos_incompletos: "GFZ aún no contiene los bloques de Kp que necesita el modelo (hasta nueve bloques históricos, según el modo). Vuelve a consultar tras unos minutos.",
   datos_caducados: "El último bloque encontrado cerró hace más de tres horas.",
   cambio_bloque: "Empezó el bloque durante la consulta. Actualiza para calcular el siguiente.",
   modelo_no_disponible: "El modelo local no está cargado.",
@@ -280,6 +280,8 @@ function mostrarDirecto(r) {
     texto("marcador-valor", numero(r.kp_previsto));
     vencimiento = setTimeout(() => {
       badge("estado-pronostico", "Bloque iniciado", "aviso");
+      resumenPedido = null;  // invalida un resumen pendiente: ya no hay pronóstico vigente
+      el("resumen-ia").hidden = true;
       texto("kp-operativo", "—");
       texto("anticipo", "—");
       marcador.hidden = true;
@@ -299,7 +301,10 @@ const metricas = [["MAE", "mae"], ["RMSE", "rmse"], ["R²", "r2"], ["MAE en torm
 function pintarMetricas(id, c, operativo = false) {
   const contenedor = el(id);
   contenedor.replaceChildren();
-  if (!c.modelo) return;
+  if (!c.modelo) {
+    if (operativo && c.esperados) contenedor.append(nodo("p", "Cobertura de observación: 0/" + c.esperados + " bloques cerrados (0,0 %)."));
+    return;
+  }
   contenedor.append(nodo("h3", operativo ? "Métricas de los pares disponibles" : "Métricas en todo el periodo"));
   const recuento = c.bloques + "/" + c.esperados + " bloques comunes · " + numero(c.cobertura * 100, 1) +
     (operativo ? " % de cobertura de observación · " : " % de cobertura · ") + c.modelo.tormentas + " tormentas observadas (Kp ≥ 5)";
