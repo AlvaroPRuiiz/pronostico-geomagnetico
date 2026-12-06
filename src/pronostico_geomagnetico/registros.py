@@ -58,7 +58,14 @@ def carpeta_bloque(carpeta: Path, bloque: pd.Timestamp) -> Path:
 
 
 def mejor_observacion(carpeta: Path, bloque: pd.Timestamp) -> dict | None:
-    registros = (leer_auditoria(ruta) for ruta in carpeta_bloque(carpeta, bloque).glob("*.json"))
+    registros = []
+    for ruta in carpeta_bloque(carpeta, bloque).glob("*.json"):
+        try:
+            r = leer_auditoria(ruta)
+            r["calidad"], r["recepcion"], r["kp_observado"]
+        except (ValueError, KeyError, TypeError, OSError):
+            continue  # una observación ilegible no tumba el seguimiento
+        registros.append(r)
     return max(registros, key=lambda r: (r["calidad"] == "def", r["recepcion"]), default=None)
 
 

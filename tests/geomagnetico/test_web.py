@@ -242,3 +242,25 @@ def test_seguimiento_cobertura_solo_con_bloques_cerrados_y_tolera_json_corrupto(
     (tmp_path / "directo" / "roto.json").write_text("{no es json", encoding="utf-8")
     r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
     assert r["emisiones"] == 0 and r["comparacion"]["esperados"] == 0
+
+
+def test_seguimiento_ignora_observacion_corrupta_y_cuenta_solo_bloques_cerrados(tmp_path):
+    import json
+
+    from src.pronostico_geomagnetico.registros import guardar_auditoria, seguimiento
+
+    def emision(inicio, fin, kp):
+        return {"modelo": {"version": "v"}, "objetivo_inicio": f"2026-11-30T{inicio}:00+00:00",
+                "objetivo_fin": f"2026-11-30T{fin}:00+00:00", "emision": f"2026-11-30T{inicio}:00+00:00",
+                "kp_previsto": kp, "kp_persistencia": 2.0, "estado": "emitido"}
+
+    guardar_auditoria(tmp_path / "directo", emision("06:00", "09:00", 3.0))   # cerrado
+    guardar_auditoria(tmp_path / "directo", emision("12:00", "15:00", 3.0))   # abierto
+    carpeta = tmp_path / "observaciones" / "2026113006"
+    carpeta.mkdir(parents=True)
+    (carpeta / "roto.json").write_text("{no es json", encoding="utf-8")
+    (carpeta / "bueno.json").write_text(json.dumps(
+        {"calidad": "def", "recepcion": "2026-11-30T09:30:00+00:00", "kp_observado": 2.0}), encoding="utf-8")
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T13:00Z"))
+    assert r["cerrados"] == 1 and r["comparacion"]["esperados"] == 1 and r["comparacion"]["bloques"] == 1
+    assert r["comparacion"]["cobertura"] == 1.0
