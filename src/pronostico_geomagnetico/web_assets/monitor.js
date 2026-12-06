@@ -221,8 +221,24 @@ function estadoObservacion(r) {
 }
 
 let vencimiento;
+let resumenPedido = null;
+// El pronóstico se muestra primero. El texto lo redacta Groq aparte y, si falla,
+// llega una plantilla local; el Kp nunca depende de este paso.
+function cargarResumen(r) {
+  const caja = el("resumen-ia");
+  if (r.estado !== "emitido" || !r.auditoria_id) { caja.hidden = true; return; }
+  if (resumenPedido === r.auditoria_id) return;
+  resumenPedido = r.auditoria_id;
+  api("/api/pronosticos/" + r.auditoria_id + "/resumen").then(x => {
+    texto("resumen-ia-texto", x.texto);
+    texto("resumen-ia-origen", x.generado_con_ia ? "(generado con IA: Groq)" : "(texto de plantilla local, sin IA)");
+    caja.hidden = false;
+  }).catch(() => { resumenPedido = null; caja.hidden = true; });
+}
+
 function mostrarDirecto(r) {
   clearTimeout(vencimiento);
+  cargarResumen(r);
   const valido = r.estado === "emitido";
   const sinViento = r.modo_modelo === "kp_ampliado";
   texto("nota-ventana", "B es el próximo bloque completo. Entradas: Kp de bloques cerrados y viento solar de L1 en vivo." +
