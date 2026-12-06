@@ -181,6 +181,9 @@ flowchart LR
     Obs --> Directo
     NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
     NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
+    NOAA --> Modelo
+    Directo --> Resumen["Resumen · plantilla determinista + explicación de Groq"]
+    Resumen --> Web
     II --> APIII["API histórica · sin pantalla propia"]
     Directo --> Web["Monitor Kp · directo, observado y evaluación"]
     Resultados --> Web
@@ -191,7 +194,7 @@ Los botones consumen la API real, servida por la misma aplicación. Uvicorn regi
 
 ### Contrato temporal y fuentes
 
-Sea **B** el inicio del siguiente múltiplo de tres horas UTC estrictamente posterior al comienzo de la consulta. El objetivo es `[B, B+3 h)`. Las tres entradas son los Kp de los bloques que empiezan a **B−6 h, B−9 h y B−12 h**, en ese orden. La ventana agregada de entrada es `[B−12 h, B−3 h)`. El bloque `[B−3 h, B)` sigue abierto durante la consulta y queda excluido. Por ejemplo, para el objetivo 21:00–00:00 UTC, se usan los bloques 15:00–18:00, 12:00–15:00 y 09:00–12:00 UTC.
+Sea **B** el inicio del siguiente múltiplo de tres horas UTC estrictamente posterior al comienzo de la consulta. El objetivo es `[B, B+3 h)`. En el modelo de clase, las tres entradas son los Kp de los bloques que empiezan a **B−6 h, B−9 h y B−12 h**, en ese orden. La ventana agregada de entrada es `[B−12 h, B−3 h)`. El bloque `[B−3 h, B)` sigue abierto durante la consulta y queda excluido. Por ejemplo, para el objetivo 21:00–00:00 UTC, se usan los bloques 15:00–18:00, 12:00–15:00 y 09:00–12:00 UTC. El modelo mixto que sirve la web usa nueve retardos de Kp (6, 9, 12, 15, 18, 21, 24, 36 y 168 h antes de B) y viento solar NOAA de las seis horas previas; el respaldo sin viento usa solo Kp pasado.
 
 - **Medición y recepción.** La marca de GFZ indica el inicio de cada bloque de mediciones de observatorios terrestres. La aplicación registra su propia recepción del JSON, comprueba el cierre previo a esa recepción y conserva la calidad `pre` o `def`. Exige marcas UTC de tres horas, valores finitos entre 0 y 9 y una fila única por bloque. La edad se mide desde el cierre del último bloque válido recibido, con un máximo de tres horas para el diagnóstico de caducidad.
 - **Emisión y anticipación.** La emisión se registra tras la inferencia y la anticipación es `B − emisión`. Si la consulta o el cálculo cruza el inicio, la respuesta pide actualizar para el siguiente bloque. Ante fuente inaccesible, datos incompatibles o caducados, huecos o artefacto ausente, la API devuelve un motivo y deja el Kp vacío.
