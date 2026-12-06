@@ -2,8 +2,9 @@
 
 El Kp lo calcula siempre el modelo de scikit-learn. El LLM (Groq) solo redacta un texto
 a partir de un contexto cerrado, sin acceso a nada más. Si Groq falla, no hay clave, tarda
-más del presupuesto o su texto contiene cifras que no están en el contexto, se devuelve una
-plantilla local determinista y se indica el origen."""
+más del presupuesto o su texto trae cifras o afirma una alerta confirmada, se devuelve la
+plantilla local determinista y se indica el origen. Con Groq, el encabezado (Kp, bloque, riesgo)
+es siempre la plantilla determinista y Groq solo añade una explicación sin cifras."""
 
 import logging
 import re
@@ -14,7 +15,7 @@ from .exceptions import AIClientError
 
 LOG = logging.getLogger(__name__)
 
-INTENTOS_EN_VIVO = 1  # una llamada y un reintento
+INTENTOS_EN_VIVO = 1  # una sola llamada: el presupuesto total es TIMEOUT_EN_VIVO_S
 TIMEOUT_EN_VIVO_S = 8
 
 
@@ -29,7 +30,7 @@ def contexto(r: dict) -> dict:
         "kp_previsto": _num(kp),
         "kp_persistencia": _num(r["kp_persistencia"]) if r.get("kp_persistencia") is not None else None,
         "bloque_utc": f"{r['objetivo_inicio'][11:16]} a {r['objetivo_fin'][11:16]} UTC",
-        "modelo": r.get("nombre_modelo_usado") or "Kp + viento solar",
+        "modelo": r.get("nombre_modelo_usado") or r.get("modelo_id") or "modelo no identificado",
         "sin_viento": r.get("modo_modelo") == "kp_ampliado",
         "zona_de_riesgo": kp >= 4,
         "nivel_tormenta_noaa": kp >= 5,
@@ -55,10 +56,11 @@ def construir_prompt(r: dict) -> str:
     c = contexto(r)
     datos = "\n".join(f"- {k}: {v}" for k, v in c.items() if v is not None)
     return (
-        "Redacta en español, en 2 o 3 frases claras para un operador de comunicaciones o GNSS, "
-        "un resumen de este pronóstico geomagnético. Usa SOLO los datos de abajo. No inventes cifras, "
-        "horas, causas ni efectos concretos. No digas que es una alerta confirmada. Menciona el Kp "
-        "previsto y el bloque. Sin títulos ni listas.\n\nDatos validados:\n" + datos
+        "Redacta en español, en 1 o 2 frases claras para un operador de comunicaciones o GNSS, "
+        "una explicación cualitativa de este pronóstico geomagnético. Usa SOLO los datos de abajo. "
+        "NO escribas ninguna cifra ni hora (ya van en un encabezado aparte). No inventes causas ni "
+        "efectos concretos. No digas que es una alerta confirmada. Sin títulos ni listas.\n\n"
+        "Datos validados:\n" + datos
     )
 
 
@@ -66,19 +68,14 @@ def _numeros(texto: str) -> set[str]:
     return {n.replace(".", ",") for n in re.findall(r"\d+(?:[.,]\d+)?", texto)}
 
 
-def _permitidos(r: dict) -> set[str]:
-    c = contexto(r)
-    base = {"4", "5", "3", "2", "9"}
-    for clave in ("kp_previsto", "kp_persistencia"):
-        if c[clave]:
-            base |= {c[clave], c[clave].rstrip("0").rstrip(","), f"{float(c[clave].replace(',', '.')):.1f}".replace(".", ",")}
-    base |= _numeros(c["bloque_utc"]) | {n.lstrip("0") or "0" for n in _numeros(c["bloque_utc"])}
-    return base
-
-
 def texto_fiel(texto: str, r: dict) -> bool:
-    """Rechaza un texto con cifras que no salen del contexto (p. ej. un Kp inventado)."""
-    return _numeros(texto) <= _permitidos(r)
+    """El texto de la IA es solo explicación cualitativa: no puede traer ninguna cifra, porque
+    el Kp, el bloque y el nivel de riesgo los fija el encabezado determinista, ni afirmar
+    una alerta o tormenta confirmada. Es una comprobación parcial, no una garantía factual."""
+    minusculas = texto.lower()
+    if _numeros(texto) or "confirmad" in minusculas:
+        return False
+    return bool(texto.strip())
 
 
 class Resumidor:
@@ -88,23 +85,42 @@ class Resumidor:
         self.completar = completar
         self._cache: dict[tuple, dict] = {}
         self._cerrojo = threading.Lock()
+        self._por_clave: dict[tuple, threading.Lock] = {}
+
+    @staticmethod
+    def _clave(r: dict) -> tuple:
+        # Todo lo que cambia el texto: bloque, modelo y versión, modo, Kp y persistencia.
+        return (r["objetivo_inicio"], r.get("modelo", {}).get("version"), r.get("modelo_id"),
+                r.get("nombre_modelo_usado"), r.get("modo_modelo"), r["kp_previsto"],
+                r.get("kp_persistencia"))
 
     def resumen(self, r: dict) -> dict:
-        clave = (r["objetivo_inicio"], r.get("modelo", {}).get("version"), r["kp_previsto"])
+        clave = self._clave(r)
         with self._cerrojo:
-            if clave not in self._cache:
+            if clave in self._cache:
+                return self._cache[clave]
+            cerrojo = self._por_clave.setdefault(clave, threading.Lock())
+        # La llamada a Groq no retiene el cerrojo global: otro pronóstico no espera.
+        with cerrojo:
+            with self._cerrojo:
+                if clave in self._cache:
+                    return self._cache[clave]
+            resultado = self._generar(r)
+            with self._cerrojo:
                 if len(self._cache) >= 16:
                     self._cache.clear()
-                self._cache[clave] = self._generar(r)
-            return self._cache[clave]
+                self._cache[clave] = resultado
+                self._por_clave.pop(clave, None)
+            return resultado
 
     def _generar(self, r: dict) -> dict:
         try:
             respuesta = self.completar("groq", construir_prompt(r), intentos=INTENTOS_EN_VIVO,
                                        timeout_s=TIMEOUT_EN_VIVO_S)
             if texto_fiel(respuesta.text, r):
-                return {"texto": respuesta.text.strip(), "origen": "groq", "generado_con_ia": True}
-            LOG.warning("Resumen de Groq descartado: contiene cifras fuera del contexto.")
+                texto = plantilla_local(r) + " " + respuesta.text.strip()
+                return {"texto": texto, "origen": "groq", "generado_con_ia": True}
+            LOG.warning("Resumen de Groq descartado: trae cifras o afirma una alerta confirmada.")
         except AIClientError as error:
             LOG.warning("Resumen con IA no disponible, se usa la plantilla local: %s", error)
         return {"texto": plantilla_local(r), "origen": "plantilla_local", "generado_con_ia": False}
