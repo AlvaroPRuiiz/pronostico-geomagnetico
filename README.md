@@ -250,7 +250,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 
 ```bash
 node tests/js/auto_actualizacion.test.js
-python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
+python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
 Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **147 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 78 %.
@@ -312,7 +312,7 @@ reinicios de Render ni garantiza disponibilidad si los monitores se retrasan o
 fallan. Un arranque en frío puede tardar cerca de un minuto, más que el timeout
 de cron-job.org. Este puede deshabilitar trabajos tras más de 25 fallos seguidos.
 
-`/health` informa de la carga de ambos modelos, pero no consulta GFZ ni demuestra
+`/health` informa de la carga del modelo histórico, del operativo de clase y del sistema mixto, pero no consulta GFZ ni demuestra
 que se haya emitido un pronóstico nuevo. Para comprobar el ciclo automático hay
 que consultar `GET /api/seguimiento?dias=1` después del cierre y revisar la hora
 de emisión, sin abrir la página ni llamar a `POST /api/pronostico` durante la prueba.

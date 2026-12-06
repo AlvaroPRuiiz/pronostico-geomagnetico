@@ -4,7 +4,7 @@ Este documento describe el sistema que está desplegado, con las tres vistas que
 
 ## 1. Problema y decisión de negocio
 
-Las perturbaciones geomagnéticas (índice Kp de 0 a 9) degradan comunicaciones HF, navegación GNSS y operaciones espaciales. Quien opera esos servicios necesita saber con antelación si el próximo bloque de tres horas UTC entra en zona de riesgo. Monitor Kp emite de forma autónoma, tras cada cierre de bloque, una previsión del Kp del bloque siguiente y la registra. La comparación con el valor observado no es automática: la observación se incorpora con una petición posterior (la web la solicita al abrirse) y solo entonces se calculan los errores.
+Las perturbaciones geomagnéticas (índice Kp de 0 a 9) degradan comunicaciones HF, navegación GNSS y operaciones espaciales. Quien opera esos servicios necesita saber con antelación si el próximo bloque de tres horas UTC entra en zona de riesgo. Monitor Kp emite de forma autónoma, tras cada cierre de bloque, una previsión del Kp del bloque siguiente y la registra. La comparación con el valor observado no es automática: la observación se incorpora con una petición posterior que inicia el usuario desde la tabla de seguimiento operativo (botón «Incorporar Kp» o «Revisar provisional»), y solo entonces se calculan los errores.
 
 Decisión que apoya: vigilar o no el siguiente bloque. Con una previsión de Kp 4 o más, la web muestra una línea de zona de riesgo con un rango fijo, calibrado a mano con la validación 2024-2025 (tabla `RANGOS_RIESGO` en `monitor.js`; ese cálculo de calibración no forma parte del repositorio).
 
@@ -15,8 +15,8 @@ KPIs con los que se mide el sistema (todos salen del propio repositorio):
 | Error absoluto medio (MAE) frente a la persistencia | `evaluacion.py`, pestaña Evaluación, `/api/seguimiento` |
 | Detección de tormentas (Kp ≥ 5): recall y precisión | `evaluacion.py` (modelo de clase) y `comparar_modelos.py` (sistema mixto; tabla en el README) |
 | Anticipación de cada emisión (objetivo menos emisión) | registro de emisión, `anticipacion_segundos` |
-| Cobertura de observación: bloques con par pronóstico-observación frente a bloques emitidos | `seguimiento()` en `registros.py` |
-| Cobertura de emisión: bloques cerrados emitidos frente a programados | `cobertura_emision` en `seguimiento()` (`registros.py`), `/api/seguimiento` y la pestaña Observado |
+| Cobertura de observación: bloques con par pronóstico-observación frente a bloques emitidos ya cerrados | `seguimiento()` en `registros.py` |
+| Cobertura de emisión: bloques cerrados emitidos frente a programados | `cobertura_emision` en `seguimiento()` (`registros.py`), `/api/seguimiento` y la sección Seguimiento operativo |
 
 ## 2. Flujo de datos
 
@@ -146,7 +146,7 @@ La versión del modelo viaja en cada emisión para poder comparar versiones y ex
 flowchart LR
     A["Bloque UTC cerrado"] --> B["Kp previsto del siguiente bloque"]
     B --> C{"Previsión ≥ 4"}
-    C -->|"no"| D["Estado normal en la web"]
+    C -->|"no"| D["Sin indicación de riesgo en la web"]
     C -->|"sí"| E["Zona de riesgo con rango real de validación"]
     E --> F["El operador decide vigilar su enlace, receptor o vehículo"]
     B --> G["Registro y observación posterior"]
