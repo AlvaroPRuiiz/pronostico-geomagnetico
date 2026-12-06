@@ -15,7 +15,7 @@ En el Proyecto III la IA escribió una parte importante del código, de las prue
 
 ## Cómo lo verifiqué
 
-- Ejecuto las pruebas de Python y de JavaScript, y la integración continua las repite en cada cambio.
+- Ejecuto las pruebas de Python y de JavaScript, y la integración continua las repite en cada push a `main` y en cada pull request (no en cada push a la rama de trabajo).
 - Las métricas, los cortes y las cifras del README salen de ejecutar el código sobre los archivos oficiales, con hashes de datos y de modelos en `manifiesto.json`.
 - Cuando una herramienta de IA afirma algo sobre el código, lo compruebo contra el código antes de aceptarlo. Algunas revisiones de IA fueron incorrectas y las descarté.
 - Los errores que corregí están descritos en el README: la columna Bz, el uso de un bloque de viento aún abierto y el error medio calculado tras convertir una decisión a Kp 5.
@@ -24,6 +24,6 @@ En el Proyecto III la IA escribió una parte importante del código, de las prue
 ## Dentro de la aplicación
 
 - El Kp lo calcula siempre el modelo local de scikit-learn. La IA no lo modifica.
-- El resumen en lenguaje natural del pronóstico lo redacta Groq (modelo `openai/gpt-oss-120b`, plan gratuito) a partir de un contexto cerrado con los datos ya validados. Si Groq falla, tarda o su texto contiene cifras que no están en el contexto, la web muestra una plantilla local y lo indica. La web etiqueta el origen de cada resumen.
+- El resumen en lenguaje natural del pronóstico lo redacta Groq (modelo `openai/gpt-oss-120b`, plan gratuito) a partir de un contexto cerrado con los datos ya validados. El Kp, el bloque y el nivel de riesgo salen siempre de una plantilla determinista; Groq solo añade una explicación sin cifras, y se descarta si trae números o afirma una alerta confirmada. Esa comprobación es parcial: no garantiza que el texto sea correcto. Si Groq falla o tarda, la web muestra solo la plantilla local. La web etiqueta el origen de cada resumen.
 - Hugging Face (`openai/gpt-oss-20b`) sigue disponible en el cliente, pero con un token gratuito devolvió `402 Payment Required`, así que no se usa.
-- El modo `mock` solo se usa en la reproducción histórica y rotula la respuesta como simulada.
+- El modo `mock` es el proveedor por defecto de `predict.py` y el de las pruebas; rotula la respuesta como simulada.
