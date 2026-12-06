@@ -493,8 +493,8 @@ el("viento").onclick = () => accion(el("viento"), "estado-viento", async () => {
   texto("estado-viento", detalle);
 });
 
-api("/health").then(r => badge("salud", r.modelo_operativo.estado === "cargado" ? "Servicio operativo" :
-  "Modelo operativo no disponible", r.modelo_operativo.estado === "cargado" ? "bueno" : "aviso"))
+api("/health").then(r => badge("salud", r.modelo_mixto.estado === "cargado" ? "Servicio operativo" :
+  "Modelo principal no disponible", r.modelo_mixto.estado === "cargado" ? "bueno" : "aviso"))
   .catch(() => badge("salud", "Servicio no disponible", "aviso"));
 actualizarSeguimiento().then(r => {
   if (r.vigente && !el("actualizar").disabled) mostrarDirecto(r.vigente);
