@@ -3,6 +3,7 @@ import os
 import time
 from dataclasses import dataclass
 
+import httpx
 from dotenv import load_dotenv
 from huggingface_hub import InferenceClient
 
@@ -27,7 +28,7 @@ class AIResponse:
 def _transitorio(error: Exception) -> bool:
     """Solo se reintentan fallos de red, tiempo agotado, límite de peticiones y errores 5xx.
     Una clave inválida, un pago requerido o una petición mal formada no mejoran al repetir."""
-    if isinstance(error, (TimeoutError, ConnectionError)):
+    if isinstance(error, (TimeoutError, ConnectionError, httpx.TimeoutException, httpx.TransportError)):
         return True
     estado = getattr(error, "status_code", None)
     if estado is None:
