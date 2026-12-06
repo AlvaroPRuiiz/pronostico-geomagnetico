@@ -16,7 +16,7 @@ KPIs con los que se mide el sistema (todos salen del propio repositorio):
 | Detección de tormentas (Kp ≥ 5): recall y precisión | `evaluacion.py` (modelo de clase) y `comparar_modelos.py` (sistema mixto; tabla en el README) |
 | Anticipación de cada emisión (objetivo menos emisión) | registro de emisión, `anticipacion_segundos` |
 | Cobertura de observación: bloques con par pronóstico-observación frente a bloques emitidos | `seguimiento()` en `registros.py` |
-| Cobertura de emisión: bloques emitidos frente a programados | No se calcula hoy; queda como mejora declarada |
+| Cobertura de emisión: bloques cerrados emitidos frente a programados | `cobertura_emision` en `seguimiento()` (`registros.py`), `/api/seguimiento` y la pestaña Observado |
 
 ## 2. Flujo de datos
 

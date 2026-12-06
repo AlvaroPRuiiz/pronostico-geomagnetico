@@ -100,10 +100,18 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
     comparacion = (resumen_comparacion(pd.DataFrame(serie), len(serie))
                    if serie else {"bloques": 0, "esperados": 0, "cobertura": None})
     cerrados = sum(fila["cerrado"] for fila in serie)
+    # Cobertura de emisión: bloques cerrados del periodo con al menos una emisión frente a
+    # los que el servicio debía cubrir. Es distinta de la cobertura de observación
+    # (pares pronóstico-observación sobre bloques emitidos), que está en "comparacion".
+    primero = desde.ceil("3h")
+    programados = len(pd.date_range(primero, ahora.floor("3h"), freq="3h", inclusive="left")) if ahora.floor("3h") > primero else 0
+    emitidos = sum(1 for b in primeras if pd.Timestamp(b) >= primero and pd.Timestamp(b) + pd.Timedelta(hours=3) <= ahora)
+    cobertura_emision = {"programados": programados, "emitidos": emitidos,
+                         "cobertura": emitidos / programados if programados else None}
     definitivos = sum((fila["observacion"] or {}).get("calidad") == "def" for fila in serie)
     return {
         "serie": serie, "emisiones": emisiones, "cerrados": cerrados, "definitivos": definitivos,
-        "modos": modos,
+        "modos": modos, "cobertura_emision": cobertura_emision,
         "vigente": vigente,
         "desde": desde.isoformat(), "comparacion": comparacion,
         "estado": "evaluacion_pendiente" if comparacion["bloques"] < 30 else "muestra_operativa",

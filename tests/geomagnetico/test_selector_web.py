@@ -282,3 +282,13 @@ def test_retencion_observacion_tambien_poda_directo(tmp_path, monkeypatch):
     bloque = pd.Timestamp("2025-01-02 21:00", tz="UTC")
     guardar_auditoria(carpeta_bloque(carpeta, bloque), {"observacion": True})
     assert not viejo.exists()
+
+
+def test_seguimiento_separa_cobertura_de_emision_y_de_observacion(artefactos):
+    # Reloj 2 h antes de B: se pide una ventana de 1 día. Sin emisiones previas,
+    # la cobertura de emisión es 0 sobre los bloques programados, no 100 %.
+    with TestClient(app_completa(artefactos)) as cliente:
+        r = cliente.get("/api/seguimiento?dias=1").json()
+        ce = r["cobertura_emision"]
+        assert ce["programados"] >= 7 and ce["emitidos"] == 0 and ce["cobertura"] == 0
+        assert r["comparacion"]["cobertura"] is None
