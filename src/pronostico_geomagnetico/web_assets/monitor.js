@@ -28,7 +28,7 @@ const horasMinutos = segundos => {
 };
 const motivos = {
   fuente_no_disponible: "No se pudo consultar la fuente. Vuelve a intentarlo.",
-  datos_incompletos: "GFZ aún no contiene los tres bloques requeridos. Vuelve a consultar tras unos minutos.",
+  datos_incompletos: "GFZ aún no contiene los bloques de Kp que necesita el modelo (hasta nueve consecutivos, según el modo). Vuelve a consultar tras unos minutos.",
   datos_caducados: "El último bloque encontrado cerró hace más de tres horas.",
   cambio_bloque: "Empezó el bloque durante la consulta. Actualiza para calcular el siguiente.",
   modelo_no_disponible: "El modelo local no está cargado.",
@@ -267,7 +267,7 @@ function mostrarDirecto(r) {
   texto("recepcion", sello(r.recepcion));
   el("fila-edad").hidden = r.antiguedad_segundos == null;
   if (r.antiguedad_segundos != null) texto("edad", horasMinutos(r.antiguedad_segundos));
-  badge("cobertura", r.bloques_validos + "/" + r.bloques_esperados + " bloques", valido ? "bueno" : "aviso");
+  badge("cobertura", (r.bloques_validos ?? "—") + "/" + (r.bloques_esperados ?? "—") + " bloques", valido ? "bueno" : "aviso");
   texto("mensaje-pronostico", valido ? "Persistencia al emitir: Kp " + numero(r.kp_persistencia) + ". La observación llegará tras el cierre."
     : motivos[r.motivo] || "Pronóstico no disponible.");
   el("mensaje-pronostico").dataset.estado = valido ? "bueno" : "aviso";
@@ -518,9 +518,13 @@ el("viento").onclick = () => accion(el("viento"), "estado-viento", async () => {
   texto("estado-viento", detalle);
 });
 
-api("/health").then(r => badge("salud", r.modelo_mixto.estado === "cargado" ? "Servicio operativo" :
-  "Modelo principal no disponible", r.modelo_mixto.estado === "cargado" ? "bueno" : "aviso"))
-  .catch(() => badge("salud", "Servicio no disponible", "aviso"));
+function comprobarSalud() {
+  api("/health").then(r => badge("salud", r.modelo_mixto.estado === "cargado" ? "Servicio operativo" :
+    "Modelo principal no disponible", r.modelo_mixto.estado === "cargado" ? "bueno" : "aviso"))
+    .catch(() => badge("salud", "Servicio no disponible", "aviso"));
+}
+comprobarSalud();
+setInterval(comprobarSalud, 5 * 60 * 1000);
 actualizarSeguimiento().then(r => {
   if (r.vigente && !el("actualizar").disabled) mostrarDirecto(r.vigente);
 }).catch(error => texto("resumen-operativo", error.message));
