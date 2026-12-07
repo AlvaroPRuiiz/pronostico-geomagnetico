@@ -345,7 +345,7 @@ Demo lista en tres comandos, con los datos ya descargados y los modelos entrenad
 | Sin tarjeta | No se añade método de pago ni se contratan planes o extras. Al agotar el ancho de banda incluido, Render suspende los servicios gratuitos; al agotar minutos de compilación, bloquea nuevos builds y conserva la versión activa. Las condiciones y cuotas deben revisarse si cambia la configuración. |
 | Disco efímero | El registro de emisiones y observaciones en `data/processed/predicciones` se pierde en cada reinicio, despliegue o apagado. Los pings no lo hacen persistente. No se ha añadido una base de datos externa ni un disco de pago. |
 | Endpoints sin autenticación | Cualquiera con la URL puede solicitar inferencia y registrar una emisión mediante `POST /api/pronostico`, o incorporar una observación mediante `POST /api/pronosticos/{id}/observacion`. No hay control de acceso ni garantía frente a abuso; es una limitación aceptada para esta demo, no un diseño para producción. |
-| Despliegue manual | La instancia actual usa la rama `feature/proyecto-iii-forecast`. Si un push no inicia un despliegue, usar **Manual Deploy > Deploy latest commit** y comprobar el commit que queda activo. No se debe suponer que un push actualiza la web sin verificarlo en Render. |
+| Despliegue manual | La instancia actual usa la rama `main`. Si un push no inicia un despliegue, usar **Manual Deploy > Deploy latest commit** y comprobar el commit que queda activo. No se debe suponer que un push actualiza la web sin verificarlo en Render. |
 
 El comando de arranque de Render es:
 
