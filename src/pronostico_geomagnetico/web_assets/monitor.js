@@ -392,6 +392,14 @@ function pintarFrescura(f) {
   el("metricas-operativas").append(p);
 }
 
+function pintarAbstenciones(a) {
+  if (!a) return;
+  const detalle = Object.entries(a.por_motivo || {}).map(([motivo, n]) => motivo + ": " + n).join("; ");
+  const p = nodo("p", "Abstenciones registradas en el periodo: " + a.total + (a.total ? " (" + detalle + ")." : "."));
+  p.id = "abstenciones-operativas";
+  el("metricas-operativas").append(p);
+}
+
 async function actualizarSeguimiento() {
   const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value);
   const pares = r.comparacion.bloques;
@@ -409,6 +417,7 @@ async function actualizarSeguimiento() {
     "Cobertura de emisión: " + ce.emitidos + "/" + ce.programados + " bloques cerrados (" +
     numero(ce.cobertura * 100, 1) + " %)."));
   pintarFrescura(r.frescura);
+  pintarAbstenciones(r.abstenciones);
   const cuerpo = el("tabla-operativa");
   cuerpo.replaceChildren();
   for (const fila of [...r.serie].reverse()) {

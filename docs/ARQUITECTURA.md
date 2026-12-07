@@ -46,7 +46,7 @@ flowchart TB
     end
     subgraph SERV[Servicio · FastAPI en Render Free]
         API[web.py<br/>API REST]
-        AUD[(Gold · registros.py<br/>auditoría local, efímera)]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera<br/>emisiones y abstenciones)]
         GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
     end
     DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
@@ -64,7 +64,7 @@ flowchart TB
     ART -- carga los 3 operativos --> EMIT
     FEAT -- entradas en vivo --> EMIT
     EMIT -- resultado o abstención --> API
-    EMIT -- solo emisiones válidas --> AUD
+    EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
     AUD --> API
     API -- observación incorporada --> AUD
     TRAIN -- informes de evaluación JSON y CSV --> API
@@ -145,7 +145,7 @@ erDiagram
         float kp_previsto
         float kp_persistencia "solo si estado es emitido"
         float anticipacion_segundos
-        string estado "emitido (las respuestas sin_pronostico no se registran)"
+        string estado "emitido (las abstenciones van a abstenciones/, aparte)"
         string motivo
         json entradas
         json mediciones "inicio, fin, kp, calidad"
@@ -183,7 +183,7 @@ La versión del modelo viaja en cada emisión para poder comparar versiones y ex
 | Dependencias | El modelo de clase infiere con tres bloques cerrados válidos (retardos de 2, 3 y 4 bloques); el sistema mixto exige nueve retardos de Kp (de 6 h a 168 h) y su ventana de viento, y si esta falta degrada al respaldo solo Kp. | `operativo.py` (Kp de GFZ) y `operativo_tormentas.py` (sistema mixto) |
 | Calidad y rechazo | Marcas UTC de tres horas, valores finitos entre 0 y 9, una fila por bloque. NOAA: calidad válida, `active=true`, un índice por minuto y satélite (los minutos ambiguos se descartan; pueden intervenir satélites distintos en minutos distintos), sin duplicados idénticos ni futuro. Si falla la descarga o la validación del Kp no se emite: la API devuelve `sin_pronostico` con motivo (`fuente_no_disponible`, `datos_caducados`, `datos_incompletos`, `modelo_no_disponible`, `reloj_inconsistente`, `inferencia_invalida`, `cambio_bloque`). Si solo falla el viento, se emite con el respaldo declarado (fila siguiente). | `fuentes.py`, `operativo.py` |
 | Degradación controlada | Si el viento en vivo llega incompleto, emite con el modelo de respaldo solo Kp y lo declara en el registro. | `operativo_tormentas.py` |
-| Registro y deduplicación | Escritura atómica, identificador único por emisión y modelo verificado por hash (mixto y respaldo, antes de deserializar). No hay idempotencia estricta: cada emisión es un JSON nuevo, así que repetir una emisión del mismo bloque registra las dos; la deduplicación es analítica, el seguimiento cuenta solo la primera emisión de cada bloque y versión. Solo se auditan las emisiones con estado `emitido`; las respuestas `sin_pronostico` no quedan en el registro. Tras un reinicio con disco efímero el servidor puede volver a emitir el bloque en curso y el historial previo se pierde. | `registros.py`, `web.py` |
+| Registro y deduplicación | Escritura atómica, identificador único por emisión y modelo verificado por hash (mixto y respaldo, antes de deserializar). La emisión automática es idempotente por bloque y versión (`existe_emision`: no guarda otra si ya hay una automática). Las emisiones manuales sí registran cada una, y el seguimiento cuenta solo la primera emisión de cada bloque y versión. Las emisiones con estado `emitido` van a `directo/`. Las respuestas `sin_pronostico` se guardan aparte en `abstenciones/` con su motivo (`guardar_abstencion`: la automática guarda cada intento; la manual repetida con el mismo bloque y motivo no se duplica), no afectan al seguimiento ni a la cobertura, y `/api/seguimiento` devuelve su recuento por motivo y las más recientes. Tras un reinicio con disco efímero el servidor puede volver a emitir el bloque en curso y el historial previo se pierde. | `registros.py`, `web.py` |
 | Recuperación | Los datos raw y los hashes permiten regenerar los artefactos con `scripts/entrenar_artefactos_mixtos.py`, que verifica el manifiesto y termina con error si algo difiere. | `scripts/` |
 | Monitorización | `GET /health` comprueba el sistema mixto (el modelo principal de la aplicación): el estado solo es `ok` si está cargado con sus dos componentes; también informa por separado de los modelos histórico y de clase, y `/api/modelos` detalla la disponibilidad de cada uno. Una línea de log por petición con `request_id`, ruta, código y duración. UptimeRobot (5 min) y cron-job.org (10 min) hacen ping a `/health`; su configuración está en sus paneles, fuera del repositorio. | `web.py` |
 | Resumen con IA | Tras cada emisión, `GET /api/pronosticos/{id}/resumen` pide a Groq (plan gratuito) un texto con contexto cerrado, 8 s de presupuesto y una sola llamada; cachea una generación por pronóstico y bloque. Si Groq falla, no hay clave o el texto trae cifras o afirma una alerta confirmada, se muestra la plantilla local y se etiqueta. El Kp nunca depende de este paso. | `resumen.py`, `ai_client.py` |
