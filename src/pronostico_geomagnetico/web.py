@@ -49,7 +49,8 @@ def limite_post(peticion: Request):
     limite = int(os.getenv("KP_LIMITE_POST", "20"))
     ventana = int(os.getenv("KP_VENTANA_POST_S", "600"))
     ahora = time.monotonic()
-    ip = peticion.client.host if peticion.client else "desconocido"
+    reenviada = peticion.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = reenviada or (peticion.client.host if peticion.client else "desconocido")
     cola = _peticiones_post[ip]
     while cola and ahora - cola[0] > ventana:
         cola.popleft()
@@ -317,14 +318,14 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         ruta = carpeta_auditoria / "directo" / f"{identificador.hex}.json"
         if not ruta.is_file():
             raise HTTPException(404, "Pronóstico no encontrado.")
-        return resumidor.resumen(leer_auditoria(ruta))
+        return resumidor.resumen(leer_auditoria_tolerante(ruta, "Pronóstico no encontrado."))
 
     @app.post("/api/pronosticos/{identificador}/observacion")
     def actualizar_observacion(identificador: UUID, _: None = Depends(limite_post)):
         ruta = carpeta_auditoria / "directo" / f"{identificador.hex}.json"
         if not ruta.is_file():
             raise HTTPException(404, "No existe ese pronóstico.")
-        pronostico = leer_auditoria(ruta)
+        pronostico = leer_auditoria_tolerante(ruta, "No existe ese pronóstico.")
         bloque = pd.Timestamp(pronostico["objetivo_inicio"])
         anterior = mejor_observacion(carpeta_auditoria, bloque)
         if anterior and anterior["calidad"] == "def":
@@ -342,12 +343,19 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             return con_observacion(pronostico, anterior) | {"actualizacion": nueva["estado"]}
         return nueva
 
+    def leer_auditoria_tolerante(ruta, mensaje_404):
+        try:
+            return leer_auditoria(ruta)
+        except (OSError, ValueError):
+            LOG.warning("Auditoría corrupta o ilegible: %s", ruta)
+            raise HTTPException(404, mensaje_404)
+
     @app.get("/api/evaluacion")
     def evaluacion():
         ruta = carpeta_evaluacion / "evaluacion.json"
         if not ruta.is_file():
             return {"estado": "informe_no_disponible", "periodos": {}}
-        informe = leer_auditoria(ruta)
+        informe = leer_auditoria_tolerante(ruta, "Informe no disponible.")
         return informe | {
             "estado": "disponible",
             "corresponde_modelo_cargado": (
