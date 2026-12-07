@@ -84,6 +84,7 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
     for ruta in (carpeta / "directo").glob("*.json"):
         try:
             r = leer_auditoria(ruta)
+            r["emision"]  # sin emisión el registro no sirve: se trata como ilegible
             if r["modelo"]["version"] != version or pd.Timestamp(r["objetivo_inicio"]) < desde:
                 continue
         except (ValueError, KeyError, TypeError, OSError):
