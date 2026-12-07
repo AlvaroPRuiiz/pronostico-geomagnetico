@@ -8,8 +8,8 @@ const numero = (valor, decimales = 2) => valor == null ? "—" : Number(valor).t
 const fecha = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", day: "numeric", month: "short",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const sello = marca => marca ? marca.slice(0, 19).replace("T", " ") + " UTC" : "—";
-// Tabla fija de rangos, calibrada solo con validación (2024-2025): en el 80 %
-// de los bloques con previsión en cada tramo, el Kp real quedó dentro del rango.
+// Tabla fija de rangos, fijada a mano con la validación (2024-2025): rango de Kp
+// real observado en esa validación para cada tramo de previsión.
 const RANGOS_RIESGO = [
   { desde: 4, hasta: 4.5, bajo: 2.67, alto: 5.67 },
   { desde: 4.5, hasta: 5, bajo: 3.33, alto: 6.67 },
@@ -264,8 +264,8 @@ function mostrarDirecto(r) {
   // sitio y estilo que la nota de la ventana, sin elementos nuevos.
   const tramo = valido ? tramoRiesgo(r.kp_previsto) : null;
   el("nota-riesgo").hidden = !tramo;
-  if (tramo) texto("nota-riesgo-texto", "con una previsión como esta, en 2024-2025 el Kp real quedó entre " +
-    numero(tramo.bajo, 1) + " y " + numero(tramo.alto, 1) + " el 80 % de las veces.");
+  if (tramo) texto("nota-riesgo-texto", "con una previsión como esta, en la validación 2024-2025 el Kp real quedó entre " +
+    numero(tramo.bajo, 1) + " y " + numero(tramo.alto, 1) + " (rango observado, no una garantía).");
   badge("estado-pronostico", valido ? "Emitido" : "Sin pronóstico", valido ? "bueno" : "aviso");
   texto("kp-operativo", numero(r.kp_previsto));
   texto("intervalo", intervalo(r.objetivo_inicio, r.objetivo_fin));
