@@ -12,6 +12,8 @@ El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento sol
 
 - **Aplicación en producción:** [pronostico-geomagnetico.onrender.com](https://pronostico-geomagnetico.onrender.com) ([salud](https://pronostico-geomagnetico.onrender.com/health)).
 - **Versión entregada y evidencia:** rama `main`; su ejecución de [CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) corre en cada push y pull request. La instancia en producción publica la versión y los hashes de los modelos que sirve en [`/api/modelos`](https://pronostico-geomagnetico.onrender.com/api/modelos), que coinciden con `manifiesto.json`. No se escribe aquí el SHA del último commit porque cambiaría al guardarlo.
+- **Tres cifras que no se mezclan:** (1) modelo de clase, referencia: MAE 0,808 en GFZ enero–septiembre 2026 (83 tormentas); (2) sistema mixto servido, evaluación retrospectiva enero–octubre 2026: MAE 0,728 frente a 0,854 de la persistencia (el Kp del bloque que empieza 6 h antes del objetivo), con 35 de 90 bloques de tormenta detectados, 55 omitidos y 39 falsas alarmas, y 2026 no es una prueba independiente; (3) seguimiento en vivo de la web: registro local de emisiones y observaciones que se incorporan después, efímero en Render Free, que no se presenta como rendimiento medido.
+- **Reproducción:** la ruta que reproduce los hashes de `manifiesto.json` es Docker o el entorno con `requirements-lock.txt` (Python 3.12); `requirements.txt` es el de desarrollo y el de la CI.
 - **Arranque local:** [Arranque local](#arranque-local) (descargar datos, artefactos mixtos, `train`, evaluación y `uvicorn`).
 - **Flujo:** datos GFZ, NASA OMNI y NOAA SWPC (viento en vivo) → validación y variables → modelo sklearn → API FastAPI → web de monitorización → Render.
 
@@ -167,7 +169,7 @@ Desde la raíz del checkout, con Python 3.12. PowerShell:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .\.venv\Scripts\python.exe scripts/download_data.py --omni-years 2000 2025
 $env:OMP_NUM_THREADS = '2'
 .\.venv\Scripts\python.exe scripts/entrenar_artefactos_mixtos.py
