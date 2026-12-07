@@ -76,11 +76,53 @@ def con_observacion(pronostico: dict, observacion: dict) -> dict:
     }
 
 
+# Emisión automática: 90 s tras el cierre y hasta 5 reintentos cada 2 min (ver web.ciclo_automatico).
+ESPERA_CIERRE = pd.Timedelta(seconds=90)
+VENTANA_EMISION = ESPERA_CIERRE + pd.Timedelta(minutes=10, seconds=30)
+
+
+def frescura(emisiones: list, ahora: pd.Timestamp) -> dict:
+    """Estado de frescura del servicio a partir de las emisiones registradas.
+
+    `emisiones` son tuplas (momento de emisión, inicio del bloque objetivo, origen).
+    Una emisión hecha a las HH:00:90 s apunta al bloque que empieza 3 h después del cierre.
+    El estado es `al_dia` si el bloque esperado ya tiene emisión, `en_ventana` mientras
+    la emisión automática aún puede llegar, `retrasada` si pasó esa ventana sin emisión
+    y `sin_datos` si no hay ninguna emisión registrada."""
+    bloque = pd.Timedelta(hours=3)
+    cierre = ahora.floor("3h")
+    if ahora < cierre + ESPERA_CIERRE:
+        cierre -= bloque
+    esperado = cierre + bloque
+    proxima = cierre + bloque + ESPERA_CIERRE
+    ultima = max(emisiones, key=lambda e: e[0], default=None)
+    automaticas = [e for e in emisiones if e[2] == "automatica"]
+    ultima_auto = max(automaticas, key=lambda e: e[0], default=None)
+    if not emisiones:
+        estado = "sin_datos"
+    elif any(e[1] == esperado for e in emisiones):
+        estado = "al_dia"
+    elif ahora < cierre + VENTANA_EMISION:
+        estado = "en_ventana"
+    else:
+        estado = "retrasada"
+    return {
+        "estado": estado,
+        "bloque_esperado": esperado.isoformat(),
+        "proxima_emision_esperada": proxima.isoformat(),
+        "ultima_emision": ultima[0].isoformat() if ultima else None,
+        "ultima_emision_objetivo": ultima[1].isoformat() if ultima else None,
+        "ultima_emision_automatica": ultima_auto[0].isoformat() if ultima_auto else None,
+        "ultima_emision_automatica_objetivo": ultima_auto[1].isoformat() if ultima_auto else None,
+    }
+
+
 def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: pd.Timestamp) -> dict:
     primeras = {}
     emisiones = 0
     modos = {}
     vigente = None
+    todas = []
     for ruta in (carpeta / "directo").glob("*.json"):
         try:
             r = leer_auditoria(ruta)
@@ -90,6 +132,7 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
         except (ValueError, KeyError, TypeError, OSError):
             continue  # un registro ilegible no tumba el seguimiento
         emisiones += 1
+        todas.append((pd.Timestamp(r["emision"]), pd.Timestamp(r["objetivo_inicio"]), r.get("origen")))
         if r.get("modo_modelo"):
             modos[r["modo_modelo"]] = modos.get(r["modo_modelo"], 0) + 1
         bloque = r["objetivo_inicio"]
@@ -125,7 +168,7 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
     return {
         "serie": serie, "emisiones": emisiones, "cerrados": cerrados, "definitivos": definitivos,
         "modos": modos, "cobertura_emision": cobertura_emision,
-        "vigente": vigente,
+        "vigente": vigente, "frescura": frescura(todas, ahora),
         "desde": desde.isoformat(), "comparacion": comparacion,
         "estado": "evaluacion_pendiente" if comparacion["bloques"] < 30 else "muestra_operativa",
     }
