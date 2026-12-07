@@ -47,14 +47,16 @@ def contenido() -> dict:
             "datos": datos, "artefactos": artefactos}
 
 
-def verificar(directorio_artefactos: Path | None = None) -> int:
+def verificar(directorio_artefactos: Path | None = None, directorio_datos: Path | None = None) -> int:
     """Comprueba datos y artefactos contra manifiesto.json. Con
     `directorio_artefactos`, los artefactos se buscan por nombre de archivo en
-    ese directorio (salida efectiva del build) en vez de su ruta canónica."""
+    ese directorio (salida efectiva del build) en vez de su ruta canónica. Con
+    `directorio_datos`, los datos se buscan en esa carpeta (la que usó el entrenamiento)
+    en vez de en `data/raw`."""
     esperado = json.loads((RAIZ / "manifiesto.json").read_text(encoding="utf-8"))
     fallos = []
     for nombre, huella in esperado["datos"].items():
-        ruta = DATOS / nombre
+        ruta = (Path(directorio_datos) if directorio_datos is not None else DATOS) / nombre
         if not ruta.is_file() or sha256(ruta) != huella:
             fallos.append(f"dato {nombre}")
     for nombre, entrada in esperado["artefactos"].items():

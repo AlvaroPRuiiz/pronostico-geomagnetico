@@ -182,7 +182,7 @@ def main():
     else:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import manifiesto as verificador
-        if verificador.verificar(directorio_artefactos=args.salida) != 0:
+        if verificador.verificar(directorio_artefactos=args.salida, directorio_datos=args.datos) != 0:
             print("BUILD FALLIDO: los artefactos generados no coinciden con el manifiesto.",
                   flush=True)
             raise SystemExit(1)
