@@ -264,3 +264,31 @@ def test_seguimiento_ignora_observacion_corrupta_y_cuenta_solo_bloques_cerrados(
     r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T13:00Z"))
     assert r["cerrados"] == 1 and r["comparacion"]["esperados"] == 1 and r["comparacion"]["bloques"] == 1
     assert r["comparacion"]["cobertura"] == 1.0
+
+
+def test_resumen_y_observacion_toleran_auditoria_corrupta(tmp_path):
+    directo = tmp_path / "directo"
+    directo.mkdir()
+    identificador = "0" * 32
+    (directo / f"{identificador}.json").write_text("{no es json", encoding="utf-8")
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path)
+    with TestClient(app) as cliente:
+        assert cliente.get(f"/api/pronosticos/{identificador}/resumen").status_code == 404
+        assert cliente.post(f"/api/pronosticos/{identificador}/observacion").status_code == 404
+
+
+def test_limite_post_usa_x_forwarded_for(tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_LIMITE_POST", "2")
+    monkeypatch.setenv("KP_VENTANA_POST_S", "600")
+    from src.pronostico_geomagnetico import web as web_mod
+    web_mod._peticiones_post.clear()
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path)
+    cabecera = {"x-forwarded-for": "203.0.113.7, 10.0.0.1"}
+    with TestClient(app) as cliente:
+        for _ in range(2):
+            cliente.post("/api/pronostico", headers=cabecera)
+        assert cliente.post("/api/pronostico", headers=cabecera).status_code == 429
+        # Una IP distinta (la del proxy interno, sin cabecera) no comparte el cubo.
+        assert cliente.post("/api/pronostico").status_code != 429
