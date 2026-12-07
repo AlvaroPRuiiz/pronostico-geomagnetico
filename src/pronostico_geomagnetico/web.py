@@ -12,13 +12,13 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import joblib
 import pandas as pd
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.exceptions import InconsistentVersionWarning
@@ -33,6 +33,7 @@ from .operativo import COLUMNAS_KP, METODO_KP, emitir_kp
 from .modelos import MODELOS, MODELO_CLASE, MODELO_DEFECTO
 from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
+from .resumen import Resumidor
 from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer_auditoria,
                        mejor_observacion, seguimiento)
 from .validator import validate_omni
@@ -48,7 +49,8 @@ def limite_post(peticion: Request):
     limite = int(os.getenv("KP_LIMITE_POST", "20"))
     ventana = int(os.getenv("KP_VENTANA_POST_S", "600"))
     ahora = time.monotonic()
-    ip = peticion.client.host if peticion.client else "desconocido"
+    reenviada = peticion.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = reenviada or (peticion.client.host if peticion.client else "desconocido")
     cola = _peticiones_post[ip]
     while cola and ahora - cola[0] > ventana:
         cola.popleft()
@@ -110,7 +112,7 @@ def reproducir_dia(dia, carpeta, modelo, reloj):
 
 def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
               descargar=descargar_json, reloj=ahora_utc, *, ruta_operativo=None,
-              carpeta_evaluacion=None, ruta_tormentas=None) -> FastAPI:
+              carpeta_evaluacion=None, ruta_tormentas=None, completar=complete) -> FastAPI:
     load_dotenv()
     ruta_modelo = Path(ruta_modelo or os.getenv("KP_MODEL_PATH", "data/processed/modelo_kp.joblib"))
     carpeta_omni = Path(carpeta_omni or os.getenv("KP_OMNI_DIR", "data/raw"))
@@ -233,6 +235,26 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             tarea.cancel()
 
     app = FastAPI(title="Pronóstico geomagnético", lifespan=iniciar)
+
+    @app.middleware("http")
+    async def registrar_peticion(request: Request, call_next):
+        # Una línea por petición con request_id, ruta, código y duración. Sin cuerpo ni query.
+        identificador = uuid4().hex[:12]
+        inicio = time.perf_counter()
+        try:
+            respuesta = await call_next(request)
+        except Exception:
+            LOG.exception("peticion_fallida request_id=%s metodo=%s ruta=%s",
+                          identificador, request.method, request.url.path)
+            respuesta = JSONResponse(
+                {"error": {"code": "internal_error", "message": "Error interno",
+                           "request_id": identificador}}, status_code=500)
+        nivel = LOG.error if respuesta.status_code >= 500 else LOG.info
+        nivel("peticion request_id=%s metodo=%s ruta=%s estado=%d ms=%.1f", identificador,
+              request.method, request.url.path, respuesta.status_code,
+              (time.perf_counter() - inicio) * 1000)
+        respuesta.headers["X-Request-ID"] = identificador
+        return respuesta
     app.mount("/assets", StaticFiles(directory=Path(__file__).with_name("web_assets")), name="assets")
 
     @app.get("/", include_in_schema=False)
@@ -241,9 +263,16 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
 
     @app.get("/health")
     def health():
-        disponible = app.state.operativo is not None or app.state.modelo is not None
-        return {"estado": "ok" if disponible else "degradado", "modelo": app.state.info,
-                "modelo_operativo": app.state.info_operativo}
+        # El modelo principal de la aplicación es el sistema mixto (MODELO_DEFECTO):
+        # el servicio solo está "ok" si ese sistema está cargado con sus dos componentes.
+        info_mixto = app.state.modelos.get(MODELO_DEFECTO, (None, {"estado": "no_disponible"}))[1]
+        estado_mixto = info_mixto.get("estado", "no_disponible")
+        checks = {"modelo_historico": "ok" if app.state.modelo is not None else "no disponible",
+                  "modelo_operativo": "ok" if app.state.operativo is not None else "no disponible",
+                  "modelo_mixto": estado_mixto}
+        return {"estado": "ok" if estado_mixto == "cargado" else "degradado", "checks": checks,
+                "modelo": app.state.info, "modelo_operativo": app.state.info_operativo,
+                "modelo_mixto": info_mixto}
 
     @app.get("/api/modelos")
     def modelos():
@@ -280,12 +309,23 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         return seguimiento(carpeta_auditoria, elegir(modelo or model or MODELO_DEFECTO)[1]["version"],
                            ahora - pd.Timedelta(days=dias), ahora)
 
+    resumidor = Resumidor(completar)
+
+    @app.get("/api/pronosticos/{identificador}/resumen")
+    def resumen_pronostico(identificador: UUID):
+        """Texto de la emisión redactado por Groq con contexto cerrado, o plantilla local.
+        El Kp no sale de aquí: lo calculó el modelo y ya está en el registro."""
+        ruta = carpeta_auditoria / "directo" / f"{identificador.hex}.json"
+        if not ruta.is_file():
+            raise HTTPException(404, "Pronóstico no encontrado.")
+        return resumidor.resumen(leer_auditoria_tolerante(ruta, "Pronóstico no encontrado."))
+
     @app.post("/api/pronosticos/{identificador}/observacion")
     def actualizar_observacion(identificador: UUID, _: None = Depends(limite_post)):
         ruta = carpeta_auditoria / "directo" / f"{identificador.hex}.json"
         if not ruta.is_file():
             raise HTTPException(404, "No existe ese pronóstico.")
-        pronostico = leer_auditoria(ruta)
+        pronostico = leer_auditoria_tolerante(ruta, "No existe ese pronóstico.")
         bloque = pd.Timestamp(pronostico["objetivo_inicio"])
         anterior = mejor_observacion(carpeta_auditoria, bloque)
         if anterior and anterior["calidad"] == "def":
@@ -303,12 +343,19 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             return con_observacion(pronostico, anterior) | {"actualizacion": nueva["estado"]}
         return nueva
 
+    def leer_auditoria_tolerante(ruta, mensaje_404):
+        try:
+            return leer_auditoria(ruta)
+        except (OSError, ValueError):
+            LOG.warning("Auditoría corrupta o ilegible: %s", ruta)
+            raise HTTPException(404, mensaje_404)
+
     @app.get("/api/evaluacion")
     def evaluacion():
         ruta = carpeta_evaluacion / "evaluacion.json"
         if not ruta.is_file():
             return {"estado": "informe_no_disponible", "periodos": {}}
-        informe = leer_auditoria(ruta)
+        informe = leer_auditoria_tolerante(ruta, "Informe no disponible.")
         return informe | {
             "estado": "disponible",
             "corresponde_modelo_cargado": (

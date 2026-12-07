@@ -73,6 +73,28 @@ def test_api_modelos_refleja_artefactos_cargados(artefactos):
         assert estados == {MODELO_CLASE: "cargado", MODELO_DEFECTO: "cargado"}
 
 
+def test_health_ok_solo_con_sistema_mixto_cargado(artefactos):
+    with TestClient(app_completa(artefactos)) as cliente:
+        salud = cliente.get("/health").json()
+        assert salud["estado"] == "ok"
+        assert salud["checks"]["modelo_mixto"] == "cargado"
+        assert salud["checks"]["modelo_historico"] == "no disponible"
+        assert salud["modelo_mixto"]["componentes"] == {"viento": "cargado", "respaldo": "cargado"}
+
+
+def test_health_degradado_sin_sistema_mixto(tmp_path):
+    operativo = artefacto(tmp_path / "modelo_operativo.joblib", COLUMNAS_KP, None)
+    app = crear_app(ruta_modelo=tmp_path / "sin-historico", ruta_operativo=operativo,
+                    ruta_tormentas=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path / "auditoria",
+                    descargar=fuentes_completas, reloj=RELOJ)
+    with TestClient(app) as cliente:
+        salud = cliente.get("/health").json()
+        assert salud["estado"] == "degradado"
+        assert salud["checks"]["modelo_operativo"] == "ok"
+        assert salud["checks"]["modelo_mixto"] == "no_disponible"
+
+
 def test_arranque_sin_artefactos_mixtos_deja_opcion_no_disponible(tmp_path):
     operativo = artefacto(tmp_path / "modelo_operativo.joblib", COLUMNAS_KP, None)
     app = crear_app(ruta_modelo=tmp_path / "sin-historico", ruta_operativo=operativo,
@@ -260,3 +282,13 @@ def test_retencion_observacion_tambien_poda_directo(tmp_path, monkeypatch):
     bloque = pd.Timestamp("2025-01-02 21:00", tz="UTC")
     guardar_auditoria(carpeta_bloque(carpeta, bloque), {"observacion": True})
     assert not viejo.exists()
+
+
+def test_seguimiento_separa_cobertura_de_emision_y_de_observacion(artefactos):
+    # Reloj 2 h antes de B: se pide una ventana de 1 día. Sin emisiones previas,
+    # la cobertura de emisión es 0 sobre los bloques programados, no 100 %.
+    with TestClient(app_completa(artefactos)) as cliente:
+        r = cliente.get("/api/seguimiento?dias=1").json()
+        ce = r["cobertura_emision"]
+        assert ce["programados"] >= 7 and ce["emitidos"] == 0 and ce["cobertura"] == 0
+        assert r["comparacion"]["cobertura"] is None

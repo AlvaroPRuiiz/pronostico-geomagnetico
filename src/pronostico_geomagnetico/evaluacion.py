@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import logging
+import os
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -14,6 +16,8 @@ from sklearn.metrics import confusion_matrix, mean_absolute_error, r2_score, roo
 from .features import BLOQUE, ENTRADAS_MODELO, construir_dataset
 from .loader import load_omni
 from .operativo import COLUMNAS_KP, METODO_KP, PERSISTENCIA, matriz_kp
+
+logger = logging.getLogger(__name__)
 from .preprocessor import preprocess_omni
 from .validator import validate_omni
 
@@ -67,7 +71,7 @@ def archivo_gfz(carpeta, tipo, anio, descargar):
         leer_wdc(contenido.decode("ascii"), anio)
         carpeta.mkdir(parents=True, exist_ok=True)
         ruta.write_bytes(contenido)
-        print(f"Descargado {url}", flush=True)
+        logger.info("Descargado %s", url)
     contenido = ruta.read_bytes()
     return leer_wdc(contenido.decode("ascii"), anio), hashlib.sha256(contenido).hexdigest()
 
@@ -210,6 +214,7 @@ def main():
     parser.add_argument("--omni-dir", type=Path, default=Path("data/raw"))
     parser.add_argument("--omni-model", type=Path, default=Path("data/processed/modelo_kp.joblib"))
     args = parser.parse_args()
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(levelname)s: %(message)s")
     informe = generar(args.gfz_dir, args.output_dir, args.omni_dir, args.omni_model, args.descargar)
     for periodo in informe["periodos"].values():
         print(f"{periodo['titulo']}: {periodo['bloques']}/{periodo['esperados']} bloques, "

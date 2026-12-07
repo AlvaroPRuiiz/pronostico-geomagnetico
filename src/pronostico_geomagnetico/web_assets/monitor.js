@@ -28,7 +28,7 @@ const horasMinutos = segundos => {
 };
 const motivos = {
   fuente_no_disponible: "No se pudo consultar la fuente. Vuelve a intentarlo.",
-  datos_incompletos: "GFZ aún no contiene los tres bloques requeridos. Vuelve a consultar tras unos minutos.",
+  datos_incompletos: "GFZ aún no contiene los bloques de Kp que necesita el modelo (hasta nueve bloques históricos, según el modo). Vuelve a consultar tras unos minutos.",
   datos_caducados: "El último bloque encontrado cerró hace más de tres horas.",
   cambio_bloque: "Empezó el bloque durante la consulta. Actualiza para calcular el siguiente.",
   modelo_no_disponible: "El modelo local no está cargado.",
@@ -221,8 +221,29 @@ function estadoObservacion(r) {
 }
 
 let vencimiento;
+let resumenPedido = null;
+// El pronóstico se muestra primero. El texto lo redacta Groq aparte y, si falla,
+// llega una plantilla local; el Kp nunca depende de este paso.
+function cargarResumen(r) {
+  const caja = el("resumen-ia");
+  if (r.estado !== "emitido" || !r.auditoria_id) { resumenPedido = null; caja.hidden = true; return; }
+  if (resumenPedido === r.auditoria_id) return;
+  const id = r.auditoria_id;
+  resumenPedido = id;
+  texto("resumen-ia-texto", "Generando resumen…");
+  texto("resumen-ia-origen", "");
+  caja.hidden = false;
+  api("/api/pronosticos/" + id + "/resumen").then(x => {
+    if (resumenPedido !== id) return; // llegó tarde: ya hay otro pronóstico en pantalla
+    texto("resumen-ia-texto", x.texto);
+    texto("resumen-ia-origen", x.generado_con_ia ? "(generado con IA: Groq)" : "(texto de plantilla local, sin IA)");
+    caja.hidden = false;
+  }).catch(() => { if (resumenPedido === id) { resumenPedido = null; caja.hidden = true; } });
+}
+
 function mostrarDirecto(r) {
   clearTimeout(vencimiento);
+  cargarResumen(r);
   const valido = r.estado === "emitido";
   const sinViento = r.modo_modelo === "kp_ampliado";
   texto("nota-ventana", "B es el próximo bloque completo. Entradas: Kp de bloques cerrados y viento solar de L1 en vivo." +
@@ -246,7 +267,7 @@ function mostrarDirecto(r) {
   texto("recepcion", sello(r.recepcion));
   el("fila-edad").hidden = r.antiguedad_segundos == null;
   if (r.antiguedad_segundos != null) texto("edad", horasMinutos(r.antiguedad_segundos));
-  badge("cobertura", r.bloques_validos + "/" + r.bloques_esperados + " bloques", valido ? "bueno" : "aviso");
+  badge("cobertura", (r.bloques_validos ?? "—") + "/" + (r.bloques_esperados ?? "—") + " bloques", valido ? "bueno" : "aviso");
   texto("mensaje-pronostico", valido ? "Persistencia al emitir: Kp " + numero(r.kp_persistencia) + ". La observación llegará tras el cierre."
     : motivos[r.motivo] || "Pronóstico no disponible.");
   el("mensaje-pronostico").dataset.estado = valido ? "bueno" : "aviso";
@@ -259,6 +280,8 @@ function mostrarDirecto(r) {
     texto("marcador-valor", numero(r.kp_previsto));
     vencimiento = setTimeout(() => {
       badge("estado-pronostico", "Bloque iniciado", "aviso");
+      resumenPedido = null;  // invalida un resumen pendiente: ya no hay pronóstico vigente
+      el("resumen-ia").hidden = true;
       texto("kp-operativo", "—");
       texto("anticipo", "—");
       marcador.hidden = true;
@@ -278,10 +301,13 @@ const metricas = [["MAE", "mae"], ["RMSE", "rmse"], ["R²", "r2"], ["MAE en torm
 function pintarMetricas(id, c, operativo = false) {
   const contenedor = el(id);
   contenedor.replaceChildren();
-  if (!c.modelo) return;
+  if (!c.modelo) {
+    if (operativo && c.esperados) contenedor.append(nodo("p", "Cobertura de observación: 0/" + c.esperados + " bloques cerrados (0,0 %)."));
+    return;
+  }
   contenedor.append(nodo("h3", operativo ? "Métricas de los pares disponibles" : "Métricas en todo el periodo"));
   const recuento = c.bloques + "/" + c.esperados + " bloques comunes · " + numero(c.cobertura * 100, 1) +
-    " % de cobertura · " + c.modelo.tormentas + " tormentas observadas (Kp ≥ 5)";
+    (operativo ? " % de cobertura de observación · " : " % de cobertura · ") + c.modelo.tormentas + " tormentas observadas (Kp ≥ 5)";
   contenedor.append(nodo("p", recuento));
   const comparacion = nodo("div");
   comparacion.className = "metric-bars";
@@ -341,6 +367,10 @@ async function actualizarSeguimiento() {
     (modos.length ? " · " + modos.join(" · ") : ""));
   grafica("operativa", r.serie);
   pintarMetricas("metricas-operativas", r.comparacion, true);
+  const ce = r.cobertura_emision;
+  if (ce && ce.programados) el("metricas-operativas").append(nodo("p",
+    "Cobertura de emisión: " + ce.emitidos + "/" + ce.programados + " bloques cerrados (" +
+    numero(ce.cobertura * 100, 1) + " %)."));
   const cuerpo = el("tabla-operativa");
   cuerpo.replaceChildren();
   for (const fila of [...r.serie].reverse()) {
@@ -493,9 +523,13 @@ el("viento").onclick = () => accion(el("viento"), "estado-viento", async () => {
   texto("estado-viento", detalle);
 });
 
-api("/health").then(r => badge("salud", r.modelo_operativo.estado === "cargado" ? "Servicio operativo" :
-  "Modelo operativo no disponible", r.modelo_operativo.estado === "cargado" ? "bueno" : "aviso"))
-  .catch(() => badge("salud", "Servicio no disponible", "aviso"));
+function comprobarSalud() {
+  api("/health").then(r => badge("salud", r.modelo_mixto.estado === "cargado" ? "Servicio operativo" :
+    "Modelo principal no disponible", r.modelo_mixto.estado === "cargado" ? "bueno" : "aviso"))
+    .catch(() => badge("salud", "Servicio no disponible", "aviso"));
+}
+comprobarSalud();
+setInterval(comprobarSalud, 5 * 60 * 1000);
 actualizarSeguimiento().then(r => {
   if (r.vigente && !el("actualizar").disabled) mostrarDirecto(r.vigente);
 }).catch(error => texto("resumen-operativo", error.message));
