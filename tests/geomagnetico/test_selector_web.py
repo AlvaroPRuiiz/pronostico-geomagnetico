@@ -318,3 +318,57 @@ def test_emision_automatica_idempotente_por_bloque_y_version(artefactos):
         assert manual["estado"] == "emitido" and manual["origen"] == "manual"
         r = cliente.get("/api/seguimiento?dias=1").json()
         assert r["emisiones"] == 2 and len(r["serie"]) == 1
+
+
+def informe_servido(ruta, tormentas, respaldo):
+    ruta.write_text(json.dumps({
+        "artefactos": {"modelo_tormentas": {"sha256": sha256(tormentas.read_bytes()).hexdigest(), "corte": 4.3},
+                       "modelo_kp_ampliado": {"sha256": sha256(respaldo.read_bytes()).hexdigest(), "corte": 3.9}},
+        "periodos": {"Ene-oct 2026 (posterior a ajuste y validación)": {
+            "mixto": {"bloques": 10, "tormentas": 2, "mae": 0.5, "f1": 0.5, "aciertos": 1, "falsas_alarmas": 1, "omitidas": 1},
+            "persistencia": {"bloques": 10, "tormentas": 2, "mae": 0.6, "f1": 0.4, "aciertos": 1, "falsas_alarmas": 2, "omitidas": 1}}},
+    }), encoding="utf-8")
+    return ruta
+
+
+def test_evaluacion_servido_valida_hashes_de_los_modelos_cargados(artefactos, tmp_path):
+    informe = informe_servido(tmp_path / "informe.json", artefactos["tormentas"], artefactos["respaldo"])
+    app = crear_app(ruta_modelo=tmp_path / "sin-historico", carpeta_auditoria=tmp_path / "auditoria",
+                    ruta_operativo=artefactos["operativo"], ruta_tormentas=artefactos["tormentas"],
+                    descargar=fuentes_completas, reloj=RELOJ, ruta_informe_servido=informe)
+    with TestClient(app) as cliente:
+        r = cliente.get("/api/evaluacion-servido").json()
+        assert r["estado"] == "disponible" and r["corresponde_modelo_cargado"] is True
+        assert r["periodos"]
+    # Un informe de otros artefactos se sirve, pero marcado como no correspondiente.
+    otro = json.loads(informe.read_text(encoding="utf-8"))
+    otro["artefactos"]["modelo_tormentas"]["sha256"] = "0" * 64
+    informe.write_text(json.dumps(otro), encoding="utf-8")
+    with TestClient(app) as cliente:
+        assert cliente.get("/api/evaluacion-servido").json()["corresponde_modelo_cargado"] is False
+
+
+def test_evaluacion_servido_informe_ausente_o_roto(artefactos, tmp_path):
+    for contenido in (None, "no es json", "[1]", '{"artefactos": {}}'):
+        ruta = tmp_path / "informe.json"
+        ruta.unlink(missing_ok=True)
+        if contenido is not None:
+            ruta.write_text(contenido, encoding="utf-8")
+        app = crear_app(ruta_modelo=tmp_path / "sin-historico", carpeta_auditoria=tmp_path / "auditoria",
+                        ruta_operativo=artefactos["operativo"], ruta_tormentas=artefactos["tormentas"],
+                        descargar=fuentes_completas, reloj=RELOJ, ruta_informe_servido=ruta)
+        with TestClient(app) as cliente:
+            assert cliente.get("/api/evaluacion-servido").json() == {"estado": "informe_no_disponible", "periodos": {}}
+
+
+def test_informe_servido_del_repositorio_tiene_la_forma_esperada():
+    from pathlib import Path
+    ruta = Path(__file__).parents[2] / "src" / "pronostico_geomagnetico" / "informes" / "evaluacion_servido.json"
+    informe = json.loads(ruta.read_text(encoding="utf-8"))
+    manifiesto = json.loads((Path(__file__).parents[2] / "manifiesto.json").read_text(encoding="utf-8"))
+    hashes = {n: a["sha256"] for n, a in informe["artefactos"].items()}
+    assert set(hashes) == {"modelo_tormentas", "modelo_kp_ampliado"}
+    assert set(hashes.values()) <= set(str(v) for v in json.dumps(manifiesto).replace('"', " ").split())
+    p = next(v for k, v in informe["periodos"].items() if k.startswith("Ene-oct 2026"))
+    assert (p["mixto"]["mae"], p["persistencia"]["mae"]) == (0.728, 0.854)
+    assert (p["mixto"]["f1"], p["persistencia"]["f1"]) == (0.427, 0.346)

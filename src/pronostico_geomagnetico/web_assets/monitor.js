@@ -8,8 +8,8 @@ const numero = (valor, decimales = 2) => valor == null ? "—" : Number(valor).t
 const fecha = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", day: "numeric", month: "short",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const sello = marca => marca ? marca.slice(0, 19).replace("T", " ") + " UTC" : "—";
-// Tabla fija de rangos, calibrada solo con validación (2024-2025): en el 80 %
-// de los bloques con previsión en cada tramo, el Kp real quedó dentro del rango.
+// Tabla fija de rangos, fijada a mano con la validación (2024-2025): rango de Kp
+// real observado en esa validación para cada tramo de previsión.
 const RANGOS_RIESGO = [
   { desde: 4, hasta: 4.5, bajo: 2.67, alto: 5.67 },
   { desde: 4.5, hasta: 5, bajo: 3.33, alto: 6.67 },
@@ -264,8 +264,8 @@ function mostrarDirecto(r) {
   // sitio y estilo que la nota de la ventana, sin elementos nuevos.
   const tramo = valido ? tramoRiesgo(r.kp_previsto) : null;
   el("nota-riesgo").hidden = !tramo;
-  if (tramo) texto("nota-riesgo-texto", "con una previsión como esta, en 2024-2025 el Kp real quedó entre " +
-    numero(tramo.bajo, 1) + " y " + numero(tramo.alto, 1) + " el 80 % de las veces.");
+  if (tramo) texto("nota-riesgo-texto", "con una previsión como esta, en la validación 2024-2025 el Kp real quedó entre " +
+    numero(tramo.bajo, 1) + " y " + numero(tramo.alto, 1) + " (rango observado, no una garantía).");
   badge("estado-pronostico", valido ? "Emitido" : "Sin pronóstico", valido ? "bueno" : "aviso");
   texto("kp-operativo", numero(r.kp_previsto));
   texto("intervalo", intervalo(r.objetivo_inicio, r.objetivo_fin));
@@ -310,6 +310,12 @@ function mostrarDirecto(r) {
 
 const metricas = [["MAE", "mae"], ["RMSE", "rmse"], ["R²", "r2"], ["MAE en tormentas", "mae_tormentas"],
   ["Precisión", "precision"], ["Recall", "recall"], ["F1", "f1"]];
+/* Precisión, recall y F1 no se pueden calcular sin casos: se muestra "—" en vez de 0,000. */
+function valorMetrica(k, met) {
+  const [[, fp], [fn, vp]] = met.matriz;
+  const indefinida = {precision: vp + fp === 0, recall: vp + fn === 0, f1: 2 * vp + fp + fn === 0};
+  return indefinida[k] ? "—" : numero(met[k], 3);
+}
 function pintarMetricas(id, c, operativo = false) {
   const contenedor = el(id);
   contenedor.replaceChildren();
@@ -352,7 +358,7 @@ function pintarMetricas(id, c, operativo = false) {
     const th = nodo("th", valor); th.scope = "col"; cabecera.append(th);
   }
   for (const [nombre, met] of [["Modelo", c.modelo], ["Persistencia", c.persistencia]]) {
-    filaTabla(cuerpo, [nombre, ...metricas.map(([, k]) => numero(met[k], 3)), met.matriz.flat().join(" / ")]);
+    filaTabla(cuerpo, [nombre, ...metricas.map(([, k]) => valorMetrica(k, met)), met.matriz.flat().join(" / ")]);
   }
   const caja = nodo("div"); caja.className = "table-wrap";
   caja.tabIndex = 0; caja.setAttribute("role", "region");
@@ -362,6 +368,9 @@ function pintarMetricas(id, c, operativo = false) {
   pista.className = "scroll-hint"; pista.setAttribute("aria-hidden", "true");
   caja.append(pista);
   contenedor.append(caja, nodo("p", "VN: verdaderos negativos · FP: falsos positivos · FN: falsos negativos · VP: verdaderos positivos."));
+  if (!c.modelo.tormentas) {
+    contenedor.append(nodo("p", "Sin tormentas (Kp ≥ 5) en estos bloques: recall y F1 no se pueden calcular (—)."));
+  }
   if (c.modelo.tormentas && c.modelo.matriz[1][1] === 0) {
     contenedor.append(nodo("p", "Con el umbral de Kp previsto ≥ 5, el modelo no detectó ninguna tormenta de esta muestra."));
   }
@@ -383,6 +392,14 @@ function pintarFrescura(f) {
   el("metricas-operativas").append(p);
 }
 
+function pintarAbstenciones(a) {
+  if (!a) return;
+  const detalle = Object.entries(a.por_motivo || {}).map(([motivo, n]) => motivo + ": " + n).join("; ");
+  const p = nodo("p", "Abstenciones registradas en el periodo: " + a.total + (a.total ? " (" + detalle + ")." : "."));
+  p.id = "abstenciones-operativas";
+  el("metricas-operativas").append(p);
+}
+
 async function actualizarSeguimiento() {
   const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value);
   const pares = r.comparacion.bloques;
@@ -400,6 +417,7 @@ async function actualizarSeguimiento() {
     "Cobertura de emisión: " + ce.emitidos + "/" + ce.programados + " bloques cerrados (" +
     numero(ce.cobertura * 100, 1) + " %)."));
   pintarFrescura(r.frescura);
+  pintarAbstenciones(r.abstenciones);
   const cuerpo = el("tabla-operativa");
   cuerpo.replaceChildren();
   for (const fila of [...r.serie].reverse()) {
@@ -496,12 +514,17 @@ async function periodoInforme() {
   grafica("eval-dispersion", r.serie, [SERIES[1], SERIES[2]]);
 }
 
+/* Inicio por defecto: la última ventana completa del periodo (sin salir de él). */
+function inicioReciente(p, dias) {
+  const ultimo = Date.parse(p.fin_exclusivo) - 86400000;
+  return new Date(Math.max(Date.parse(p.inicio), ultimo - (Number(dias) - 1) * 86400000)).toISOString().slice(0, 10);
+}
 function cambiarPeriodo() {
   const p = informe.periodos[el("periodo-eval").value];
   const control = el("fecha-eval");
   control.min = p.inicio;
   control.max = new Date(Date.parse(p.fin_exclusivo) - 86400000).toISOString().slice(0, 10);
-  control.value = p.dia_demo;
+  control.value = inicioReciente(p, el("dias-eval").value);
   fechasIso();
   periodoInforme().catch(error => texto("estado-evaluacion", error.message));
 }
@@ -562,6 +585,30 @@ setInterval(comprobarSalud, 5 * 60 * 1000);
 actualizarSeguimiento().then(r => {
   if (r.vigente && !el("actualizar").disabled) mostrarDirecto(r.vigente);
 }).catch(error => texto("resumen-operativo", error.message));
+/* Franja discreta con la medida del sistema servido (el del Directo), tomada de /api/evaluacion-servido. */
+function textoServido(r) {
+  const periodos = Object.entries((r && r.periodos) || {});
+  const buscar = prefijo => (periodos.find(([k]) => k.startsWith(prefijo)) || [])[1];
+  const a = buscar("Ene-oct 2026");
+  if (!r || r.estado !== "disponible" || !a) return null;
+  const par = (x, y, d) => numero(x, d) + " frente a " + numero(y, d);
+  const m = a.mixto, q = a.persistencia, v = buscar("2024-2025");
+  let t = "Sistema servido (el del Directo), ene-oct 2026, " + m.bloques.toLocaleString("es-ES") + " bloques y " + m.tormentas +
+    " tormentas (Kp ≥ 5): MAE " + par(m.mae, q.mae, 3) + " (persistencia) · F1 " + par(m.f1, q.f1, 3) +
+    " · aciertos / falsas alarmas / omisiones " + [m.aciertos, m.falsas_alarmas, m.omitidas].join(" / ") +
+    " frente a " + [q.aciertos, q.falsas_alarmas, q.omitidas].join(" / ") + ".";
+  if (v) t += " Validación 2024-2025, que elige el corte: MAE " + par(v.mixto.mae, v.persistencia.mae, 3) +
+    " · F1 " + par(v.mixto.f1, v.persistencia.f1, 3) + ".";
+  if (!r.corresponde_modelo_cargado) t += " Este informe no corresponde a los modelos cargados ahora.";
+  return t;
+}
+function pintarServido(r) {
+  const t = textoServido(r), nodo = el("franja-servido");
+  nodo.hidden = !t;
+  if (t) { nodo.textContent = t; nodo.dataset.estado = r.corresponde_modelo_cargado ? "" : "aviso"; }
+}
+api("/api/evaluacion-servido").then(pintarServido).catch(() => { el("franja-servido").hidden = true; });
+
 api("/api/evaluacion").then(r => {
   informe = r;
   const opciones = Object.entries(r.periodos);

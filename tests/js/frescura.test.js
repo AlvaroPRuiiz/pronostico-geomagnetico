@@ -22,4 +22,13 @@ assert.ok(p.textContent.includes("retrasada") && p.textContent.includes("11/30 1
 assert.strictEqual(p.dataset.estado, "retrasada");
 vm.runInContext("pintarFrescura(undefined)", contexto);
 assert.strictEqual(anadidos.length, 1, "sin dato de frescura no añade nada");
+contexto.a = { total: 3, por_motivo: { datos_incompletos: 2, datos_caducados: 1 } };
+vm.runInContext("pintarAbstenciones(a)", contexto);
+const q = anadidos[anadidos.length - 1];
+assert.ok(q.textContent.includes("3") && q.textContent.includes("datos_incompletos: 2") && q.textContent.includes("datos_caducados: 1"), q.textContent);
+contexto.a0 = { total: 0, por_motivo: {} };
+vm.runInContext("pintarAbstenciones(a0)", contexto);
+assert.ok(anadidos[anadidos.length - 1].textContent.includes("0."), "sin abstenciones dice 0");
+vm.runInContext("pintarAbstenciones(undefined)", contexto);
+assert.strictEqual(anadidos.length, 3, "sin dato de abstenciones no añade nada");
 console.log("ok");

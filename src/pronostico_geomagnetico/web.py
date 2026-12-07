@@ -35,7 +35,7 @@ from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
 from .resumen import Resumidor
 from .registros import (carpeta_bloque, con_observacion, existe_emision, guardar_auditoria, leer_auditoria,
-                       mejor_observacion, seguimiento)
+                       guardar_abstencion, mejor_observacion, seguimiento)
 from .validator import validate_omni
 
 
@@ -112,12 +112,14 @@ def reproducir_dia(dia, carpeta, modelo, reloj):
 
 def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
               descargar=descargar_json, reloj=ahora_utc, *, ruta_operativo=None,
-              carpeta_evaluacion=None, ruta_tormentas=None, completar=complete) -> FastAPI:
+              carpeta_evaluacion=None, ruta_tormentas=None, completar=complete,
+              ruta_informe_servido=None) -> FastAPI:
     load_dotenv()
     ruta_modelo = Path(ruta_modelo or os.getenv("KP_MODEL_PATH", "data/processed/modelo_kp.joblib"))
     carpeta_omni = Path(carpeta_omni or os.getenv("KP_OMNI_DIR", "data/raw"))
     carpeta_auditoria = Path(carpeta_auditoria or os.getenv("KP_AUDIT_DIR", "data/processed/predicciones"))
     carpeta_evaluacion = Path(carpeta_evaluacion or os.getenv("KP_EVAL_DIR", "data/processed"))
+    ruta_informe_servido = Path(ruta_informe_servido or Path(__file__).parent / "informes" / "evaluacion_servido.json")
     ruta_operativo = Path(ruta_operativo or os.getenv(
         "KP_OPERATIVE_MODEL_PATH", str(carpeta_evaluacion / "modelo_operativo.joblib")
     ))
@@ -146,8 +148,10 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             resultado = emitir_kp(modelo, descargar, reloj)
         else:
             if modelo is None:  # degradado sin componente con viento: se abstiene
-                return {"estado": "sin_pronostico", "motivo": "modelo_no_disponible",
-                        "modelo": info, "modelo_id": clave}
+                sin_modelo = {"estado": "sin_pronostico", "motivo": "modelo_no_disponible",
+                              "modelo": info, "modelo_id": clave}
+                guardar_abstencion(carpeta_auditoria, sin_modelo | {"origen": origen}, reloj())
+                return sin_modelo
             resultado = emitir_tormentas(modelo, descargar, reloj, app.state.corte_tormentas,
                                          app.state.fallback, app.state.corte_fallback)
             if resultado.get("modo_modelo") == "kp_ampliado":
@@ -156,6 +160,8 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         resultado |= {"modelo": info, "modelo_id": clave, "origen": origen}
         if resultado["estado"] == "emitido":
             resultado["auditoria_id"] = guardar_auditoria(carpeta_auditoria / "directo", resultado)
+        else:
+            guardar_abstencion(carpeta_auditoria, resultado, reloj())
         LOG.info("Directo %s: %s", resultado["objetivo_inicio"],
                  resultado.get("motivo", resultado["estado"]))
         return resultado
@@ -382,6 +388,22 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                 and informe["modelo_sha256"] == app.state.info_operativo["version"]
             ),
         }
+
+    @app.get("/api/evaluacion-servido")
+    def evaluacion_servido():
+        """Medida del sistema mixto servido (scripts/evaluar_artefacto_servido.py), versionada en el repo.
+        Solo se da por válida si los hashes de los dos artefactos del informe son los cargados."""
+        try:
+            informe = json.loads(ruta_informe_servido.read_text(encoding="utf-8"))
+            artefactos = informe["artefactos"]
+            informe["periodos"]
+            hashes = (artefactos["modelo_tormentas"]["sha256"], artefactos["modelo_kp_ampliado"]["sha256"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"estado": "informe_no_disponible", "periodos": {}}
+        cargados = (app.state.modelos[MODELO_DEFECTO][1].get("version_viento"),
+                    app.state.info_fallback.get("version"))
+        return informe | {"estado": "disponible",
+                          "corresponde_modelo_cargado": None not in cargados and hashes == cargados}
 
     @app.get("/api/evaluacion/{periodo}")
     def serie_evaluacion(periodo: str, inicio: date, dias: int = Query(7, ge=1, le=31)):

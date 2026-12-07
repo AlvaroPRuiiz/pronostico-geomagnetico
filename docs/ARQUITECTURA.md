@@ -21,42 +21,91 @@ KPIs con los que se mide el sistema (todos salen del propio repositorio):
 ## 2. Flujo de datos
 
 ```mermaid
-flowchart LR
-    subgraph Fuentes
-      GFZ["GFZ: archivo WDC y API Kp"]
-      OMNI["NASA OMNI2: archivos anuales"]
-      NOAA["NOAA SWPC: viento solar en L1"]
+flowchart TB
+    subgraph FUENTES[1 · Fuentes]
+        GFZ[GFZ Potsdam<br/>Kp: archivo WDC y API]
+        NOAA[NOAA SWPC<br/>viento solar en L1]
+        OMNI[NASA OMNI2<br/>archivos anuales]
     end
-    GFZ -->|"descarga"| Raw["data/raw: copia fiel, hash en manifiesto.json"]
-    OMNI -->|"descarga"| Raw
-    Carga["Lectura y validación"]
-    Raw -->|"lectura y validación"| Carga
-    Carga -.->|"descartado en entrenamiento"| Desc["Filas descartadas"]
-    Carga -->|"válido"| Feat["Variables: retardos Kp, viento, calendario"]
-    Feat --> Entr["Entrenamiento y evaluación temporal"]
-    Entr --> Art["data/processed: modelos Joblib con sha256, métricas JSON y CSV"]
-    GFZ --> Vivo["Bloques cerrados en vivo"]
-    NOAA --> Vivo
-    Vivo --> Inf["Inferencia: sistema mixto o respaldo solo Kp"]
-    Art --> Inf
-    Inf --> Reg["Registro de emisiones y observaciones: JSON atómicos"]
-    Inf -.->|"sin_pronostico, con motivo"| Rech["Respuesta sin pronóstico y motivo"]
-    Reg --> Seg["Seguimiento: modelo frente a persistencia"]
-    Art --> API["API FastAPI"]
-    Reg --> API
-    Seg --> API
-    API --> Web["Web Monitor Kp: directo, observado y evaluación"]
-    Reg -.->|"evidencia para decidir reentrenar, a mano"| Entr
-    Web --> Usuario["Operador de comunicaciones, GNSS o espacio"]
+    subgraph INGESTA[2 · Ingesta]
+        DL[download_data.py<br/>entrenar_artefactos_mixtos.py<br/>evaluacion.py<br/>lote]
+        LIVE[fuentes.py<br/>sondeo en cada emisión]
+    end
+    RAW[(Bronze · raw<br/>data/raw + manifiesto.json en la raíz<br/>sha256 de 54 archivos de datos y 2 artefactos,<br/>verificado al terminar el entrenamiento mixto)]
+    DQ{Validación<br/>y calidad}
+    FALL[Sin cuarentena independiente<br/>descarte de entradas inválidas y abstención con motivo<br/>bloques abiertos, duplicados, satélites ambiguos,<br/>medidas futuras, viento incompleto]
+    subgraph TRANSF[Silver · Transformación]
+        FEAT[preprocessor, features, operativo, tormentas<br/>medias de viento de 3 h, retardos de Kp de bloques cerrados<br/>y calendario del bloque objetivo]
+    end
+    subgraph MODELO[Modelo y evaluación · lote]
+        TRAIN[train.py, evaluacion.py,<br/>entrenar_artefactos_mixtos.py<br/>evaluar_artefacto_servido.py, solo evalúa<br/>corte del mixto elegido en 2024-2025]
+        ART[(Gold · 4 artefactos .joblib<br/>mixto con viento y respaldo sin viento, con hash;<br/>modelo de clase GFZ e histórico OMNI2 del Proyecto II)]
+    end
+    subgraph MOTOR[Motor de decisión · sondeo]
+        EMIT[operativo.py<br/>operativo_tormentas.py<br/>Kp del siguiente bloque<br/>y aviso experimental de tormenta]
+    end
+    subgraph SERV[Servicio · FastAPI en Render Free]
+        API[web.py<br/>API REST]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera<br/>emisiones y abstenciones)]
+        GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
+    end
+    DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
+    USER([Usuario<br/>consulta el monitor y decide por su cuenta<br/>si vigila una posible tormenta])
+    GFZ -- cada intento de emisión y consulta de observación --> LIVE
+    NOAA -- cada intento del sistema mixto y diagnóstico bajo demanda --> LIVE
+    GFZ -- lote, preparación o build --> DL
+    OMNI -- lote, preparación o build --> DL
+    DL --> RAW --> DQ
+    LIVE --> DQ
+    DQ -- OK --> FEAT
+    DQ -. KO .-> FALL
+    FALL -. respaldo sin viento o abstención .-> EMIT
+    FEAT -- datos históricos --> TRAIN --> ART
+    ART -- carga los 3 operativos --> EMIT
+    FEAT -- entradas en vivo --> EMIT
+    EMIT -- resultado o abstención --> API
+    EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
+    AUD --> API
+    API -- observación incorporada --> AUD
+    TRAIN -- informes de evaluación JSON y CSV, incluido evaluacion_servido.json --> API
+    API -- consultas de viento y Kp observado --> LIVE
+    API -- resumen por id --> GROQ
+    GROQ -- texto --> API
+    API -- JSON --> DASH -- información para decidir si vigilar --> USER
+    DASH -- botón Incorporar Kp observado --> API
+    DASH -- consulta al abrir, periódica, /health cada 5 min, y por botón --> API
+    AUTO[Emisión automática asyncio, KP_EMISION_AUTO=1<br/>90 s tras cada cierre UTC de 3 h<br/>espera de 2 min entre intentos, hasta 6<br/>idempotente por bloque y versión] -.-> EMIT
+    PING[UptimeRobot 5 min y cron-job.org 10 min<br/>pings a /health que reducen<br/>la suspensión por inactividad] -.-> API
+    CI[GitHub Actions<br/>pytest y pruebas JS, cobertura mínima 60 %<br/>comprueba el código, no despliega] -.-> API
+    REND[Despliegue manual en Render<br/>desde main] -.-> API
+    MON[Monitorización<br/>logging, /health con ciclo automático,<br/>seguimiento con frescura y cobertura] -.-> DQ
+    MON -.-> EMIT
+    MON -.-> API
+    classDef src fill:#FFFFFF,stroke:#3B5B8C,stroke-width:2px,color:#1B2A41
+    classDef proc fill:#FFF4D6,stroke:#B7791F,color:#1B2A41
+    classDef store fill:#E3F0FF,stroke:#3B5B8C,color:#1B2A41
+    classDef qual fill:#FFE8D6,stroke:#C05621,color:#1B2A41
+    classDef logic fill:#FDE2E4,stroke:#B83280,color:#1B2A41
+    classDef use fill:#EADCF8,stroke:#6B46C1,color:#1B2A41
+    classDef ctl fill:#E6F4EA,stroke:#2F855A,color:#1B2A41,stroke-dasharray:4 3
+    class GFZ,NOAA,OMNI src
+    class DL,LIVE,FEAT,TRAIN proc
+    class RAW,ART,AUD store
+    class DQ,FALL qual
+    class EMIT,GROQ,API logic
+    class DASH,USER use
+    class AUTO,PING,CI,REND,MON ctl
 ```
+
+Es el mismo diagrama que el del README y el de la presentación. Las etiquetas Bronze, Silver y Gold son conceptuales: la tabla siguiente dice qué carpeta corresponde a cada una.
 
 Zonas de datos. Son carpetas con una función y una política distintas, no una arquitectura medallion completa: no hay almacenamiento duradero externo ni reproceso automático del histórico. Lo que sí permite la reproducción es que el raw se puede volver a descargar y se verifica por hash; si la fuente cambió, el manifiesto delata la diferencia, aunque no restaura el archivo anterior.
 
 | Zona | Contenido | Dónde | Política |
 | --- | --- | --- | --- |
-| Raw | Archivos GFZ y OMNI tal como se descargan | `data/raw/` | Se vuelven a descargar en cada entrenamiento o build; `manifiesto.json` guarda el sha256 de las 54 fuentes y `scripts/manifiesto.py verificar` falla si alguna difiere. Si la fuente original cambia, se detecta la diferencia, pero no se recupera el archivo anterior. |
-| Procesada | Variables, modelos, métricas y evaluación | `data/processed/` | Se regenera con `train.py`, `evaluacion.py` y `scripts/entrenar_artefactos_mixtos.py` (sistema mixto y respaldo). El mixto y su respaldo llevan su sha256 en metadatos y un hash distinto invalida el artefacto antes de deserializarlo; el histórico y el de clase se validan por tipo y entradas al cargar, y su sha256 queda registrado. |
-| Servicio | Una emisión por archivo JSON y una o varias revisiones de observación por bloque | `data/processed/predicciones/` | Escritura atómica (archivo temporal y reemplazo), retención de 90 días por defecto (`KP_RETENCION_DIAS`), poda al escribir. En Render Free el disco es efímero: el registro se pierde al reiniciar (ver sección 6). |
+| Raw (Bronze) | Archivos GFZ y OMNI tal como se descargan | `data/raw/` | Se vuelven a descargar en cada entrenamiento o build; `manifiesto.json` guarda el sha256 de las 54 fuentes y `scripts/manifiesto.py verificar` falla si alguna difiere. Si la fuente original cambia, se detecta la diferencia, pero no se recupera el archivo anterior. |
+| Procesada (Silver y Gold) | Variables (Silver), modelos, métricas y evaluación | `data/processed/` | Se regenera con `train.py`, `evaluacion.py` y `scripts/entrenar_artefactos_mixtos.py` (sistema mixto y respaldo). El mixto y su respaldo llevan su sha256 en metadatos y un hash distinto invalida el artefacto antes de deserializarlo; el histórico y el de clase se validan por tipo y entradas al cargar, y su sha256 queda registrado. |
+| Servicio (Gold) | Una emisión por archivo JSON y una o varias revisiones de observación por bloque | `data/processed/predicciones/` | Escritura atómica (archivo temporal y reemplazo), retención de 90 días por defecto (`KP_RETENCION_DIAS`), poda al escribir. En Render Free el disco es efímero: el registro se pierde al reiniciar (ver sección 6). |
 
 En el lote el enfoque es ELT: los datos se guardan primero tal cual y se transforman después, de modo que los modelos y la evaluación se pueden regenerar desde el raw.
 
@@ -68,6 +117,8 @@ Batch y streaming:
 | Emisión del pronóstico | Micro-batch cada tres horas | La decisión se toma una vez por bloque de tres horas; aunque NOAA publica cada minuto, la emisión solo consume la ventana ya cerrada [B−9 h, B−3 h). |
 | Observación del Kp real | Tras cerrar cada bloque | Solo existe cuando el bloque termina. Se revisa cuando GFZ pasa de provisional a definitivo. |
 | Viento solar NOAA | Consulta de series de un minuto en cada emisión | Se agrega a la ventana [B−9 h, B−3 h). |
+
+La pestaña Evaluación incluye, bajo las métricas, una franja discreta «Sistema servido» con las métricas del sistema mixto del Directo (informe congelado `informes/evaluacion_servido.json`, servido por `/api/evaluacion-servido`, con aviso si sus hashes no coinciden con los artefactos cargados). Es una lectura del informe: no recalcula ni cambia el modelo.
 
 ## 3. Modelo de datos del registro
 
@@ -96,7 +147,7 @@ erDiagram
         float kp_previsto
         float kp_persistencia "solo si estado es emitido"
         float anticipacion_segundos
-        string estado "emitido (las respuestas sin_pronostico no se registran)"
+        string estado "emitido (las abstenciones van a abstenciones/, aparte)"
         string motivo
         json entradas
         json mediciones "inicio, fin, kp, calidad"
@@ -134,7 +185,7 @@ La versión del modelo viaja en cada emisión para poder comparar versiones y ex
 | Dependencias | El modelo de clase infiere con tres bloques cerrados válidos (retardos de 2, 3 y 4 bloques); el sistema mixto exige nueve retardos de Kp (de 6 h a 168 h) y su ventana de viento, y si esta falta degrada al respaldo solo Kp. | `operativo.py` (Kp de GFZ) y `operativo_tormentas.py` (sistema mixto) |
 | Calidad y rechazo | Marcas UTC de tres horas, valores finitos entre 0 y 9, una fila por bloque. NOAA: calidad válida, `active=true`, un índice por minuto y satélite (los minutos ambiguos se descartan; pueden intervenir satélites distintos en minutos distintos), sin duplicados idénticos ni futuro. Si falla la descarga o la validación del Kp no se emite: la API devuelve `sin_pronostico` con motivo (`fuente_no_disponible`, `datos_caducados`, `datos_incompletos`, `modelo_no_disponible`, `reloj_inconsistente`, `inferencia_invalida`, `cambio_bloque`). Si solo falla el viento, se emite con el respaldo declarado (fila siguiente). | `fuentes.py`, `operativo.py` |
 | Degradación controlada | Si el viento en vivo llega incompleto, emite con el modelo de respaldo solo Kp y lo declara en el registro. | `operativo_tormentas.py` |
-| Registro y deduplicación | Escritura atómica, identificador único por emisión y modelo verificado por hash (mixto y respaldo, antes de deserializar). No hay idempotencia estricta: cada emisión es un JSON nuevo, así que repetir una emisión del mismo bloque registra las dos; la deduplicación es analítica, el seguimiento cuenta solo la primera emisión de cada bloque y versión. Solo se auditan las emisiones con estado `emitido`; las respuestas `sin_pronostico` no quedan en el registro. Tras un reinicio con disco efímero el servidor puede volver a emitir el bloque en curso y el historial previo se pierde. | `registros.py`, `web.py` |
+| Registro y deduplicación | Escritura atómica, identificador único por emisión y modelo verificado por hash (mixto y respaldo, antes de deserializar). La emisión automática es idempotente por bloque y versión (`existe_emision`: no guarda otra si ya hay una automática). Las emisiones manuales sí registran cada una, y el seguimiento cuenta solo la primera emisión de cada bloque y versión. Las emisiones con estado `emitido` van a `directo/`. Las respuestas `sin_pronostico` se guardan aparte en `abstenciones/` con su motivo (`guardar_abstencion`: la automática guarda cada intento; la manual repetida con el mismo bloque y motivo no se duplica), no afectan al seguimiento ni a la cobertura, y `/api/seguimiento` devuelve su recuento por motivo y las más recientes (de todos los modelos, aunque se filtre `?modelo=`; el registro es de mejor esfuerzo: un fallo de escritura no rompe la emisión y no se informa). La idempotencia es secuencial: la comprobación de existencia y la escritura son pasos separados, así que dos instancias solapadas con almacenamiento compartido podrían guardar la misma emisión (no se ha observado). Tras un reinicio con disco efímero el servidor puede volver a emitir el bloque en curso y el historial previo se pierde. | `registros.py`, `web.py` |
 | Recuperación | Los datos raw y los hashes permiten regenerar los artefactos con `scripts/entrenar_artefactos_mixtos.py`, que verifica el manifiesto y termina con error si algo difiere. | `scripts/` |
 | Monitorización | `GET /health` comprueba el sistema mixto (el modelo principal de la aplicación): el estado solo es `ok` si está cargado con sus dos componentes; también informa por separado de los modelos histórico y de clase, y `/api/modelos` detalla la disponibilidad de cada uno. Una línea de log por petición con `request_id`, ruta, código y duración. UptimeRobot (5 min) y cron-job.org (10 min) hacen ping a `/health`; su configuración está en sus paneles, fuera del repositorio. | `web.py` |
 | Resumen con IA | Tras cada emisión, `GET /api/pronosticos/{id}/resumen` pide a Groq (plan gratuito) un texto con contexto cerrado, 8 s de presupuesto y una sola llamada; cachea una generación por pronóstico y bloque. Si Groq falla, no hay clave o el texto trae cifras o afirma una alerta confirmada, se muestra la plantilla local y se etiqueta. El Kp nunca depende de este paso. | `resumen.py`, `ai_client.py` |
@@ -154,7 +205,7 @@ flowchart LR
     H --> I["Evidencia para mantener o cambiar el modelo"]
 ```
 
-Tres umbrales distintos. La línea de zona de riesgo de la web está fijada en Kp previsto 4 (`RANGOS_RIESGO` en `monitor.js`, tabla fija calibrada a mano con la validación 2024-2025) y muestra el rango de Kp observado en esa validación para cada tramo. El corte de detección de tormentas del modelo (4,1 con viento y 3,9 sin viento en el artefacto canónico) se eligió maximizando el F1 en validación 2024-2025, no en 2026 (README, corte de decisión). El inicio físico de tormenta es Kp ≥ 5, independiente de los dos anteriores. Con el artefacto medido en la evaluación publicada (corte 4,3), en 2026 hay 30 tormentas detectadas, 26 falsas alarmas y 60 omitidas: precisión del 54 % y recall del 33 %. No se ha cuantificado el coste real de una falsa alarma frente a una omisión para un operador concreto, porque depende de su servicio. Con ese dato el corte se movería hacia más recall o más precisión; hoy el corte es un criterio estadístico (F1 máximo en validación), no una optimización del coste operativo.
+Tres umbrales distintos. La línea de zona de riesgo de la web está fijada en Kp previsto 4 (`RANGOS_RIESGO` en `monitor.js`, tabla fija calibrada a mano con la validación 2024-2025) y muestra el rango de Kp observado en esa validación para cada tramo. El corte de detección de tormentas del modelo (4,1 con viento y 3,9 sin viento en el artefacto canónico) se eligió maximizando el F1 en validación 2024-2025, no en 2026 (README, corte de decisión). El inicio físico de tormenta es Kp ≥ 5, independiente de los dos anteriores. Con el artefacto del entorno anterior (corte 4,3, ya sustituido) la evaluación de 2026 daba 30 tormentas detectadas, 26 falsas alarmas y 60 omitidas. Con el artefacto canónico servido (corte 4,1), enero a octubre de 2026 da 35 detectadas, 39 falsas alarmas y 55 omitidas: precisión del 47 % y recall del 39 %. No se ha cuantificado el coste real de una falsa alarma frente a una omisión para un operador concreto, porque depende de su servicio. Con ese dato el corte se movería hacia más recall o más precisión; hoy el corte es un criterio estadístico (F1 máximo en validación), no una optimización del coste operativo.
 
 Límite que se declara: el modelo reduce el MAE frente a la persistencia (0,728 frente a 0,854, enero a octubre de 2026, con los artefactos servidos) pero detecta una parte de las tormentas, no todas (enero a octubre de 2026: 35 de 90 bloques de tormenta, con 39 falsas alarmas). Por eso la web habla de zona de riesgo y no de alerta de tormenta, y que la línea no aparezca no demuestra ausencia de tormenta. El año 2026 ya se había consultado en estudios previos, así que no es un test intacto.
 
