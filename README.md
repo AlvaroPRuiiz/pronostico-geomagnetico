@@ -168,6 +168,20 @@ Si GFZ actualiza el fichero definitivo de Kp de 2026 después de la fecha de `ma
 
 En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. `entrenar_artefactos_mixtos.py` descarga sus propios datos (unos 75 MB) y entrena el sistema mixto con viento y su respaldo, el modelo que sirve la web por defecto; sin ese paso la emisión mixta se abstiene. `train` genera el histórico OMNI2 y `evaluacion` el modelo de clase y el informe. El servidor carga los cuatro Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. El arranque anterior sirve para desarrollo local; el despliegue gratuito se describe en [Operación y despliegue](#operación-y-despliegue).
 
+### Docker (opcional)
+
+Docker permite ejecutar Monitor Kp en local. El despliegue real sigue en Render.
+La compilación descarga los datos públicos, genera los cuatro modelos y verifica los artefactos mixtos contra el manifiesto. Si falla la verificación o falta un modelo, la compilación se detiene.
+
+```bash
+docker build --progress=plain -t pronostico-geomagnetico:prueba .
+docker run -d --rm --pull=never --name pronostico-geomagnetico-prueba-local -p 127.0.0.1:8013:8013 -e PORT=8013 pronostico-geomagnetico:prueba
+```
+
+Abre [Monitor Kp](http://127.0.0.1:8013). El contenedor usa un usuario sin privilegios y deja desactivada la emisión automática por defecto. Si necesitas claves, pásalas en tiempo de ejecución con `-e` o `--env-file`. Para detenerlo, ejecuta `docker stop pronostico-geomagnetico-prueba-local`.
+
+Probado por Codex local en el equipo de Alvaro el 7 de diciembre de 2026: compilación, `/health`, `/api/modelos`, `POST /api/pronostico` y `scripts/smoke_test.sh` correctos. No se ha probado en Render ni en otro entorno. Si GFZ revisa los datos que fija `manifiesto.json`, la compilación se detiene en la verificación de hashes.
+
 ### Arquitectura
 
 La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente resume el flujo de datos.

@@ -1,0 +1,14 @@
+**
+!requirements-lock.txt
+!src/
+!src/**
+!scripts/
+!scripts/entrenar_artefactos_mixtos.py
+!scripts/manifiesto.py
+!scripts/evaluar_artefacto_servido.py
+!manifiesto.json
+**/.git
+**/.env*
+**/.venv
+**/__pycache__
+**/*.py[cod]
