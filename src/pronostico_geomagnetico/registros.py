@@ -114,7 +114,10 @@ def existe_emision(carpeta: Path, version: str | None, objetivo: pd.Timestamp, o
 
 
 def leer_auditoria(ruta: Path) -> dict:
-    return json.loads(ruta.read_text(encoding="utf-8"))
+    registro = json.loads(ruta.read_text(encoding="utf-8"))
+    if not isinstance(registro, dict):
+        raise ValueError("La auditoría no es un objeto JSON.")
+    return registro
 
 
 def carpeta_bloque(carpeta: Path, bloque: pd.Timestamp) -> Path:
