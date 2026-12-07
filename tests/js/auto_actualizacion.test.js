@@ -11,7 +11,7 @@ const nodo = () => new Proxy(function () {}, {
 const contexto = {
   document: { getElementById: nodo, createElement: nodo, addEventListener: () => {}, hidden: false, querySelectorAll: () => [] },
   window: {}, Node: function () {}, console, Date: class extends Date { static now() { return ahora; } },
-  Intl, Math, Number, Promise, JSON, URLSearchParams, encodeURIComponent, Option: function () {},
+  Intl, Math, Number, Promise, JSON, AbortController, URLSearchParams, encodeURIComponent, Option: function () {},
   setInterval: () => 0, clearTimeout: id => { pendientes = pendientes.filter(p => p.id !== id); },
   setTimeout: (f, ms) => { const id = pendientes.length + Math.random(); pendientes.push({ id, f, en: ahora + ms }); return id; },
   fetch: async (url, opcion = {}) => {
@@ -75,6 +75,19 @@ const avanzar = async hasta => {
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
   assert.strictEqual(emisiones(), antesRelanzar + 2, "la consulta y la marcada emiten una vez cada una");
   assert.ok(!llamadas.some(l => l.startsWith("POST /api/pronostico?")), "y nunca fijan modelo en la URL");
+
+
+  // Una petición que nunca responde se aborta al vencer el plazo y no deja la acción colgada.
+  const fetchOriginal = contexto.fetch;
+  contexto.fetch = (url, opcion = {}) => new Promise((_, rechazar) => {
+    opcion.signal.addEventListener("abort", () => { const e = new Error("abortada"); e.name = "AbortError"; rechazar(e); });
+  });
+  let mensaje = null;
+  const colgada = vm.runInContext('api("/api/seguimiento?dias=7")', contexto).catch(e => { mensaje = e.message; });
+  await avanzar(ahora + 31000);
+  await colgada;
+  assert.ok(mensaje && mensaje.includes("tardó demasiado"), "una lectura colgada falla con mensaje claro tras 30 s");
+  contexto.fetch = fetchOriginal;
 
   // La línea de riesgo solo existe desde previsto 4 y sigue la tabla fija calibrada en validación.
   assert.strictEqual(vm.runInContext("tramoRiesgo(3.9)", contexto), null, "por debajo de 4 no hay zona de riesgo");
