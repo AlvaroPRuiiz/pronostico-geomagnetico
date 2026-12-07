@@ -585,6 +585,30 @@ setInterval(comprobarSalud, 5 * 60 * 1000);
 actualizarSeguimiento().then(r => {
   if (r.vigente && !el("actualizar").disabled) mostrarDirecto(r.vigente);
 }).catch(error => texto("resumen-operativo", error.message));
+/* Franja discreta con la medida del sistema servido (el del Directo), tomada de /api/evaluacion-servido. */
+function textoServido(r) {
+  const periodos = Object.entries((r && r.periodos) || {});
+  const buscar = prefijo => (periodos.find(([k]) => k.startsWith(prefijo)) || [])[1];
+  const a = buscar("Ene-oct 2026");
+  if (!r || r.estado !== "disponible" || !a) return null;
+  const par = (x, y, d) => numero(x, d) + " frente a " + numero(y, d);
+  const m = a.mixto, q = a.persistencia, v = buscar("2024-2025");
+  let t = "Sistema servido (el del Directo), ene-oct 2026, " + m.bloques.toLocaleString("es-ES") + " bloques y " + m.tormentas +
+    " tormentas (Kp ≥ 5): MAE " + par(m.mae, q.mae, 3) + " (persistencia) · F1 " + par(m.f1, q.f1, 3) +
+    " · aciertos / falsas alarmas / omisiones " + [m.aciertos, m.falsas_alarmas, m.omitidas].join(" / ") +
+    " frente a " + [q.aciertos, q.falsas_alarmas, q.omitidas].join(" / ") + ".";
+  if (v) t += " Validación 2024-2025, que elige el corte: MAE " + par(v.mixto.mae, v.persistencia.mae, 3) +
+    " · F1 " + par(v.mixto.f1, v.persistencia.f1, 3) + ".";
+  if (!r.corresponde_modelo_cargado) t += " Este informe no corresponde a los modelos cargados ahora.";
+  return t;
+}
+function pintarServido(r) {
+  const t = textoServido(r), nodo = el("franja-servido");
+  nodo.hidden = !t;
+  if (t) { nodo.textContent = t; nodo.dataset.estado = r.corresponde_modelo_cargado ? "" : "aviso"; }
+}
+api("/api/evaluacion-servido").then(pintarServido).catch(() => { el("franja-servido").hidden = true; });
+
 api("/api/evaluacion").then(r => {
   informe = r;
   const opciones = Object.entries(r.periodos);

@@ -67,7 +67,7 @@ flowchart TB
     EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
     AUD --> API
     API -- observación incorporada --> AUD
-    TRAIN -- informes de evaluación JSON y CSV --> API
+    TRAIN -- informes de evaluación JSON y CSV, incluido evaluacion_servido.json --> API
     API -- consultas de viento y Kp observado --> LIVE
     API -- resumen por id --> GROQ
     GROQ -- texto --> API
@@ -117,6 +117,8 @@ Batch y streaming:
 | Emisión del pronóstico | Micro-batch cada tres horas | La decisión se toma una vez por bloque de tres horas; aunque NOAA publica cada minuto, la emisión solo consume la ventana ya cerrada [B−9 h, B−3 h). |
 | Observación del Kp real | Tras cerrar cada bloque | Solo existe cuando el bloque termina. Se revisa cuando GFZ pasa de provisional a definitivo. |
 | Viento solar NOAA | Consulta de series de un minuto en cada emisión | Se agrega a la ventana [B−9 h, B−3 h). |
+
+La pestaña Evaluación incluye una franja discreta «Sistema servido» con las métricas del sistema mixto del Directo (informe congelado `informes/evaluacion_servido.json`, servido por `/api/evaluacion-servido`, con aviso si sus hashes no coinciden con los artefactos cargados). Es una lectura del informe: no recalcula ni cambia el modelo.
 
 ## 3. Modelo de datos del registro
 

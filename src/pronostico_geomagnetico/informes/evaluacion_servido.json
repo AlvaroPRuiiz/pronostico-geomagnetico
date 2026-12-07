@@ -1,0 +1,77 @@
+{
+  "artefactos": {
+    "modelo_tormentas": {
+      "sha256": "e6b13d057fffb667974c9622dc02fd1bf67798bf21dd0cac88f1ca30f8ba9a39",
+      "corte": 4.1
+    },
+    "modelo_kp_ampliado": {
+      "sha256": "b3036e93cde12331c29b72f61ff26c05b5aef8de9ee5c7cef059f1e8fc4949cf",
+      "corte": 3.9
+    }
+  },
+  "periodos": {
+    "2019-oct 2026 (incluye ajuste y validación)": {
+      "mixto": {
+        "bloques": 22888,
+        "tormentas": 528,
+        "mae": 0.677,
+        "f1": 0.443,
+        "aciertos": 230,
+        "falsas_alarmas": 280,
+        "omitidas": 298
+      },
+      "persistencia": {
+        "bloques": 22888,
+        "tormentas": 528,
+        "mae": 0.818,
+        "f1": 0.366,
+        "aciertos": 193,
+        "falsas_alarmas": 334,
+        "omitidas": 335
+      },
+      "filas_con_viento": 22228
+    },
+    "2024-2025 (validación, elige el corte)": {
+      "mixto": {
+        "bloques": 5848,
+        "tormentas": 253,
+        "mae": 0.742,
+        "f1": 0.452,
+        "aciertos": 119,
+        "falsas_alarmas": 155,
+        "omitidas": 134
+      },
+      "persistencia": {
+        "bloques": 5848,
+        "tormentas": 253,
+        "mae": 0.86,
+        "f1": 0.466,
+        "aciertos": 118,
+        "falsas_alarmas": 135,
+        "omitidas": 135
+      },
+      "filas_con_viento": 5651
+    },
+    "Ene-oct 2026 (posterior a ajuste y validación)": {
+      "mixto": {
+        "bloques": 2432,
+        "tormentas": 90,
+        "mae": 0.728,
+        "f1": 0.427,
+        "aciertos": 35,
+        "falsas_alarmas": 39,
+        "omitidas": 55
+      },
+      "persistencia": {
+        "bloques": 2432,
+        "tormentas": 90,
+        "mae": 0.854,
+        "f1": 0.346,
+        "aciertos": 31,
+        "falsas_alarmas": 58,
+        "omitidas": 59
+      },
+      "filas_con_viento": 2276
+    }
+  }
+}
