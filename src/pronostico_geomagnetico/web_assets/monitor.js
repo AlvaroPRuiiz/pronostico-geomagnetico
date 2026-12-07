@@ -310,6 +310,12 @@ function mostrarDirecto(r) {
 
 const metricas = [["MAE", "mae"], ["RMSE", "rmse"], ["R²", "r2"], ["MAE en tormentas", "mae_tormentas"],
   ["Precisión", "precision"], ["Recall", "recall"], ["F1", "f1"]];
+/* Precisión, recall y F1 no se pueden calcular sin casos: se muestra "—" en vez de 0,000. */
+function valorMetrica(k, met) {
+  const [[, fp], [fn, vp]] = met.matriz;
+  const indefinida = {precision: vp + fp === 0, recall: vp + fn === 0, f1: 2 * vp + fp + fn === 0};
+  return indefinida[k] ? "—" : numero(met[k], 3);
+}
 function pintarMetricas(id, c, operativo = false) {
   const contenedor = el(id);
   contenedor.replaceChildren();
@@ -352,7 +358,7 @@ function pintarMetricas(id, c, operativo = false) {
     const th = nodo("th", valor); th.scope = "col"; cabecera.append(th);
   }
   for (const [nombre, met] of [["Modelo", c.modelo], ["Persistencia", c.persistencia]]) {
-    filaTabla(cuerpo, [nombre, ...metricas.map(([, k]) => numero(met[k], 3)), met.matriz.flat().join(" / ")]);
+    filaTabla(cuerpo, [nombre, ...metricas.map(([, k]) => valorMetrica(k, met)), met.matriz.flat().join(" / ")]);
   }
   const caja = nodo("div"); caja.className = "table-wrap";
   caja.tabIndex = 0; caja.setAttribute("role", "region");
@@ -362,6 +368,9 @@ function pintarMetricas(id, c, operativo = false) {
   pista.className = "scroll-hint"; pista.setAttribute("aria-hidden", "true");
   caja.append(pista);
   contenedor.append(caja, nodo("p", "VN: verdaderos negativos · FP: falsos positivos · FN: falsos negativos · VP: verdaderos positivos."));
+  if (!c.modelo.tormentas) {
+    contenedor.append(nodo("p", "No hubo tormentas (Kp ≥ 5) en esta ventana: recall y F1 no se pueden calcular (—). Elige otro periodo para verlas."));
+  }
   if (c.modelo.tormentas && c.modelo.matriz[1][1] === 0) {
     contenedor.append(nodo("p", "Con el umbral de Kp previsto ≥ 5, el modelo no detectó ninguna tormenta de esta muestra."));
   }
