@@ -346,6 +346,13 @@ def test_evaluacion_servido_valida_hashes_de_los_modelos_cargados(artefactos, tm
     informe.write_text(json.dumps(otro), encoding="utf-8")
     with TestClient(app) as cliente:
         assert cliente.get("/api/evaluacion-servido").json()["corresponde_modelo_cargado"] is False
+    # Mismos hashes pero otro corte de decisión: tampoco corresponde.
+    otro = json.loads(informe.read_text(encoding="utf-8"))
+    otro["artefactos"]["modelo_tormentas"]["sha256"] = sha256(artefactos["tormentas"].read_bytes()).hexdigest()
+    otro["artefactos"]["modelo_tormentas"]["corte"] = 4.8
+    informe.write_text(json.dumps(otro), encoding="utf-8")
+    with TestClient(app) as cliente:
+        assert cliente.get("/api/evaluacion-servido").json()["corresponde_modelo_cargado"] is False
 
 
 def test_evaluacion_servido_informe_ausente_o_roto(artefactos, tmp_path):

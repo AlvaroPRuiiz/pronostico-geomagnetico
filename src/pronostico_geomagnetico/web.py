@@ -398,12 +398,18 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             artefactos = informe["artefactos"]
             informe["periodos"]
             hashes = (artefactos["modelo_tormentas"]["sha256"], artefactos["modelo_kp_ampliado"]["sha256"])
-        except (OSError, ValueError, KeyError, TypeError):
+            cortes = (artefactos["modelo_tormentas"].get("corte"), artefactos["modelo_kp_ampliado"].get("corte"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {"estado": "informe_no_disponible", "periodos": {}}
         cargados = (app.state.modelos[MODELO_DEFECTO][1].get("version_viento"),
                     app.state.info_fallback.get("version"))
-        return informe | {"estado": "disponible",
-                          "corresponde_modelo_cargado": None not in cargados and hashes == cargados}
+        cortes_cargados = (app.state.corte_tormentas, app.state.corte_fallback)
+        # Mismos artefactos (hash) y mismos umbrales de decisión: con otro corte el informe no describe lo servido.
+        coincide = (None not in cargados and hashes == cargados
+                    and None not in cortes and None not in cortes_cargados
+                    and all(isinstance(c, (int, float)) and abs(c - k) < 1e-9
+                            for c, k in zip(cortes, cortes_cargados)))
+        return informe | {"estado": "disponible", "corresponde_modelo_cargado": coincide}
 
     @app.get("/api/evaluacion/{periodo}")
     def serie_evaluacion(periodo: str, inicio: date, dias: int = Query(7, ge=1, le=31)):
