@@ -50,3 +50,18 @@ def test_seguimiento_incluye_frescura_y_origen(tmp_path):
     r = seguimiento(tmp_path, "v", T("2026-11-30T00:00Z"), T("2026-11-30T12:30Z"))
     assert r["frescura"]["estado"] == "al_dia"
     assert r["frescura"]["ultima_emision_automatica_objetivo"] == "2026-11-30T15:00:00+00:00"
+
+
+def test_existe_emision_distingue_bloque_version_y_origen(tmp_path):
+    from src.pronostico_geomagnetico.registros import existe_emision, guardar_auditoria
+
+    base = {"modelo": {"version": "v"}, "objetivo_inicio": "2026-11-30T15:00:00+00:00",
+            "emision": "2026-11-30T12:01:30+00:00", "origen": "automatica"}
+    guardar_auditoria(tmp_path / "directo", base)
+    (tmp_path / "directo" / "roto.json").write_text("{", encoding="utf-8")
+    objetivo = T("2026-11-30T15:00Z")
+    assert existe_emision(tmp_path, "v", objetivo, "automatica")
+    assert not existe_emision(tmp_path, "otra", objetivo, "automatica")
+    assert not existe_emision(tmp_path, "v", T("2026-11-30T18:00Z"), "automatica")
+    assert not existe_emision(tmp_path, "v", objetivo, "manual")
+    assert not existe_emision(tmp_path / "vacia", "v", objetivo, "automatica")

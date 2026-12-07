@@ -49,6 +49,22 @@ def podar_antiguos(carpeta: Path, dias: int) -> int:
     return borrados
 
 
+def existe_emision(carpeta: Path, version: str | None, objetivo: pd.Timestamp, origen: str) -> bool:
+    """True si ya hay una emisión de ese origen para el bloque objetivo y la versión del sistema.
+
+    Hace idempotente la emisión programada: repetirla para el mismo bloque y versión no guarda
+    otro registro. Las emisiones manuales no se ven afectadas. Un registro ilegible se ignora."""
+    for ruta in (carpeta / "directo").glob("*.json"):
+        try:
+            r = leer_auditoria(ruta)
+            if (r.get("origen") == origen and r["modelo"]["version"] == version
+                    and pd.Timestamp(r["objetivo_inicio"]) == objetivo):
+                return True
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+    return False
+
+
 def leer_auditoria(ruta: Path) -> dict:
     return json.loads(ruta.read_text(encoding="utf-8"))
 
