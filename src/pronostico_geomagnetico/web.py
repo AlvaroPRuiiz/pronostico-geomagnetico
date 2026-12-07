@@ -34,7 +34,7 @@ from .modelos import MODELOS, MODELO_CLASE, MODELO_DEFECTO
 from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
 from .resumen import Resumidor
-from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer_auditoria,
+from .registros import (carpeta_bloque, con_observacion, existe_emision, guardar_auditoria, leer_auditoria,
                        mejor_observacion, seguimiento)
 from .validator import validate_omni
 
@@ -167,6 +167,15 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
     async def emision_automatica():
         """La emisión automática usa el modelo por defecto (el mixto Kp + viento solar,
         con su respaldo solo-Kp declarado); el modelo de clase queda como opción."""
+        # Idempotente por bloque y versión: si el servicio ya emitió automáticamente para el
+        # bloque objetivo (reintento tras un fallo posterior al guardado, dos instancias solapadas),
+        # no guarda otra. Las emisiones manuales (web) no cuentan y siguen guardándose.
+        objetivo = reloj().floor("3h") + BLOQUE
+        version = elegir(MODELO_DEFECTO)[1].get("version")
+        if await asyncio.to_thread(existe_emision, carpeta_auditoria, version, objetivo, "automatica"):
+            LOG.info("Emisión automática omitida: el bloque %s ya tiene una emisión automática.", objetivo)
+            return {"estado": "ya_emitido", "motivo": "emision_automatica_existente",
+                    "objetivo_inicio": objetivo.isoformat(), "modelo_id": MODELO_DEFECTO}
         return await asyncio.to_thread(emitir, MODELO_DEFECTO, "automatica")
 
     async def ciclo_automatico():
@@ -182,8 +191,9 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                 try:
                     resultado = await emision_automatica()
                     ciclo["ultimo_estado"] = resultado["estado"]
-                    if resultado["estado"] == "emitido":
-                        ciclo["ultima_emision"] = ciclo["ultimo_intento"]
+                    if resultado["estado"] in ("emitido", "ya_emitido"):
+                        if resultado["estado"] == "emitido":
+                            ciclo["ultima_emision"] = ciclo["ultimo_intento"]
                         break
                 except Exception as error:  # el ciclo no debe morir por un fallo puntual
                     ciclo["ultimo_estado"] = "error"
