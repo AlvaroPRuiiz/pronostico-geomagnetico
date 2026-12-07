@@ -32,6 +32,54 @@ def guardar_auditoria(carpeta: Path, resultado: dict) -> str:
     return identificador
 
 
+def _texto(valor) -> str | None:
+    return None if valor is None else str(valor)
+
+
+def guardar_abstencion(carpeta: Path, resultado: dict, ahora: pd.Timestamp) -> str | None:
+    """Guarda por qué una emisión no produjo pronóstico, en `abstenciones/` (aparte de `directo/`).
+
+    No cambia el seguimiento ni la cobertura: solo deja constancia consultable del motivo. Una
+    emisión manual repetida con el mismo bloque y motivo no se vuelve a guardar; la automática
+    guarda cada intento. Un fallo de escritura no debe romper la emisión."""
+    registro = {
+        "registrado": ahora.isoformat(), "estado": str(resultado.get("estado")),
+        "motivo": str(resultado.get("motivo")), "origen": resultado.get("origen"),
+        "modelo_id": resultado.get("modelo_id"),
+        "objetivo_inicio": _texto(resultado.get("objetivo_inicio")), "objetivo_fin": _texto(resultado.get("objetivo_fin")),
+    }
+    destino = carpeta / "abstenciones"
+    try:
+        if registro["origen"] != "automatica":
+            for ruta in destino.glob("*.json"):
+                try:
+                    r = leer_auditoria(ruta)
+                except (ValueError, OSError):
+                    continue
+                if isinstance(r, dict) and all(r.get(k) == registro[k] for k in ("origen", "objetivo_inicio", "motivo", "modelo_id")):
+                    return None
+        return guardar_auditoria(destino, registro)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def resumen_abstenciones(carpeta: Path, desde: pd.Timestamp, limite: int = 10) -> dict:
+    """Cuenta las abstenciones registradas desde `desde` y devuelve las más recientes."""
+    filas = []
+    for ruta in (carpeta / "abstenciones").glob("*.json"):
+        try:
+            r = leer_auditoria(ruta)
+            if pd.Timestamp(r["registrado"]) >= desde:
+                filas.append(r)
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+    filas.sort(key=lambda r: r["registrado"], reverse=True)
+    motivos = {}
+    for r in filas:
+        motivos[r.get("motivo")] = motivos.get(r.get("motivo"), 0) + 1
+    return {"total": len(filas), "por_motivo": motivos, "recientes": filas[:limite]}
+
+
 def podar_antiguos(carpeta: Path, dias: int) -> int:
     """Borra los JSON de auditoría con antigüedad (mtime) mayor que `dias`.
     Limita el volumen persistente del registro; el seguimiento solo ve esa ventana."""
@@ -186,5 +234,6 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
         "modos": modos, "cobertura_emision": cobertura_emision,
         "vigente": vigente, "frescura": frescura(todas, ahora),
         "desde": desde.isoformat(), "comparacion": comparacion,
+        "abstenciones": resumen_abstenciones(carpeta, desde),
         "estado": "evaluacion_pendiente" if comparacion["bloques"] < 30 else "muestra_operativa",
     }

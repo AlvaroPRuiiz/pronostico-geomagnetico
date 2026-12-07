@@ -1,0 +1,74 @@
+flowchart TB
+    subgraph FUENTES[1 · Fuentes]
+        GFZ[GFZ Potsdam<br/>Kp: archivo WDC y API]
+        NOAA[NOAA SWPC<br/>viento solar en L1]
+        OMNI[NASA OMNI2<br/>archivos anuales]
+    end
+    subgraph INGESTA[2 · Ingesta]
+        DL[download_data.py<br/>entrenar_artefactos_mixtos.py<br/>evaluacion.py<br/>lote]
+        LIVE[fuentes.py<br/>sondeo en cada emisión]
+    end
+    RAW[(Bronze · raw<br/>data/raw + manifiesto.json en la raíz<br/>sha256 de 54 archivos de datos y 2 artefactos,<br/>verificado al terminar el entrenamiento mixto)]
+    DQ{Validación<br/>y calidad}
+    FALL[Sin cuarentena independiente<br/>descarte de entradas inválidas y abstención con motivo<br/>bloques abiertos, duplicados, satélites ambiguos,<br/>medidas futuras, viento incompleto]
+    subgraph TRANSF[Silver · Transformación]
+        FEAT[preprocessor, features, operativo, tormentas<br/>medias de viento de 3 h, retardos de Kp de bloques cerrados<br/>y calendario del bloque objetivo]
+    end
+    subgraph MODELO[Modelo y evaluación · lote]
+        TRAIN[train.py, evaluacion.py,<br/>entrenar_artefactos_mixtos.py<br/>evaluar_artefacto_servido.py, solo evalúa<br/>corte del mixto elegido en 2024-2025]
+        ART[(Gold · 4 artefactos .joblib<br/>mixto con viento y respaldo sin viento, con hash;<br/>modelo de clase GFZ e histórico OMNI2 del Proyecto II)]
+    end
+    subgraph MOTOR[Motor de decisión · sondeo]
+        EMIT[operativo.py<br/>operativo_tormentas.py<br/>Kp del siguiente bloque<br/>y aviso experimental de tormenta]
+    end
+    subgraph SERV[Servicio · FastAPI en Render Free]
+        API[web.py<br/>API REST]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera<br/>emisiones y abstenciones)]
+        GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
+    end
+    DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
+    USER([Usuario<br/>consulta el monitor y decide por su cuenta<br/>si vigila una posible tormenta])
+    GFZ -- cada intento de emisión y consulta de observación --> LIVE
+    NOAA -- cada intento del sistema mixto y diagnóstico bajo demanda --> LIVE
+    GFZ -- lote, preparación o build --> DL
+    OMNI -- lote, preparación o build --> DL
+    DL --> RAW --> DQ
+    LIVE --> DQ
+    DQ -- OK --> FEAT
+    DQ -. KO .-> FALL
+    FALL -. respaldo sin viento o abstención .-> EMIT
+    FEAT -- datos históricos --> TRAIN --> ART
+    ART -- carga los 3 operativos --> EMIT
+    FEAT -- entradas en vivo --> EMIT
+    EMIT -- resultado o abstención --> API
+    EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
+    AUD --> API
+    API -- observación incorporada --> AUD
+    TRAIN -- informes de evaluación JSON y CSV, incluido evaluacion_servido.json --> API
+    API -- consultas de viento y Kp observado --> LIVE
+    API -- resumen por id --> GROQ
+    GROQ -- texto --> API
+    API -- JSON --> DASH -- información para decidir si vigilar --> USER
+    DASH -- botón Incorporar Kp observado --> API
+    DASH -- consulta al abrir, periódica, /health cada 5 min, y por botón --> API
+    AUTO[Emisión automática asyncio, KP_EMISION_AUTO=1<br/>90 s tras cada cierre UTC de 3 h<br/>espera de 2 min entre intentos, hasta 6<br/>idempotente por bloque y versión] -.-> EMIT
+    PING[UptimeRobot 5 min y cron-job.org 10 min<br/>pings a /health que reducen<br/>la suspensión por inactividad] -.-> API
+    CI[GitHub Actions<br/>pytest y pruebas JS, cobertura mínima 60 %<br/>comprueba el código, no despliega] -.-> API
+    REND[Despliegue manual en Render<br/>desde main] -.-> API
+    MON[Monitorización<br/>logging, /health con ciclo automático,<br/>seguimiento con frescura y cobertura] -.-> DQ
+    MON -.-> EMIT
+    MON -.-> API
+    classDef src fill:#FFFFFF,stroke:#3B5B8C,stroke-width:2px,color:#1B2A41
+    classDef proc fill:#FFF4D6,stroke:#B7791F,color:#1B2A41
+    classDef store fill:#E3F0FF,stroke:#3B5B8C,color:#1B2A41
+    classDef qual fill:#FFE8D6,stroke:#C05621,color:#1B2A41
+    classDef logic fill:#FDE2E4,stroke:#B83280,color:#1B2A41
+    classDef use fill:#EADCF8,stroke:#6B46C1,color:#1B2A41
+    classDef ctl fill:#E6F4EA,stroke:#2F855A,color:#1B2A41,stroke-dasharray:4 3
+    class GFZ,NOAA,OMNI src
+    class DL,LIVE,FEAT,TRAIN proc
+    class RAW,ART,AUD store
+    class DQ,FALL qual
+    class EMIT,GROQ,API logic
+    class DASH,USER use
+    class AUTO,PING,CI,REND,MON ctl

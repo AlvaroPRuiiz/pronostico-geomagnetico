@@ -55,6 +55,18 @@ Las escalas de radiación solar S y apagones de radio R son diferentes; no se
 deducen de este Kp. La aplicación es una estimación académica, no una alerta
 operativa ni una recomendación para maniobrar satélites o redes eléctricas.
 
+### Usuario, decisión y coste de equivocarse
+
+**Usuario.** Un operador de comunicaciones HF, navegación por satélite (GNSS) u operaciones espaciales que quiere saber con antelación si el próximo bloque de tres horas UTC entra en zona de riesgo.
+
+**Decisión.** Vigilar o no el siguiente bloque. La web muestra el Kp previsto y, desde Kp 4, una zona de riesgo con un rango fijo. El monitor no emite alertas ni da órdenes: la decisión es del usuario.
+
+**Coste de cada error.** Omitir una tormenta (Kp ≥ 5) significa llegar sin preparación a un bloque con efectos posibles (ver tabla anterior). Una falsa alarma significa vigilar sin necesidad. Para quien opera estos servicios, lo primero suele costar más que lo segundo. Este proyecto no mide esos costes con datos reales: no sustituye a un análisis de coste del operador.
+
+**Lo que hace hoy el sistema en esa balanza.** En enero-octubre 2026 (2.432 bloques, 90 tormentas), el sistema servido acertó 35 tormentas, dio 39 falsas alarmas y omitió 55 (cifras de la tabla de [Resultados y límites de la medida](#resultados-y-límites-de-la-medida)). Omite más de la mitad de las tormentas, por eso se presenta como apoyo a la vigilancia y no como detector fiable.
+
+**Metas medibles del proyecto.** (1) Error medio (MAE) menor que el de persistencia: 0,728 frente a 0,854 en ese periodo. (2) Emitir tras cada cierre de bloque sin intervención y mostrar su cobertura en la sección Seguimiento. (3) Que cada previsión pueda compararse con el Kp observado cuando GFZ lo publica. No se fija una meta de recall: la detección frente a persistencia es no concluyente.
+
 ## Proyecto I: carga y calidad de datos
 
 Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
@@ -168,30 +180,99 @@ Si GFZ actualiza el fichero definitivo de Kp de 2026 después de la fecha de `ma
 
 En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. `entrenar_artefactos_mixtos.py` descarga sus propios datos (unos 75 MB) y entrena el sistema mixto con viento y su respaldo, el modelo que sirve la web por defecto; sin ese paso la emisión mixta se abstiene. `train` genera el histórico OMNI2 y `evaluacion` el modelo de clase y el informe. El servidor carga los cuatro Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. El arranque anterior sirve para desarrollo local; el despliegue gratuito se describe en [Operación y despliegue](#operación-y-despliegue).
 
+### Docker (opcional)
+
+Docker permite ejecutar Monitor Kp en local. El despliegue real sigue en Render.
+La compilación descarga los datos públicos, genera los cuatro modelos y verifica los artefactos mixtos contra el manifiesto. Si falla la verificación o falta un modelo, la compilación se detiene.
+
+```bash
+docker build --progress=plain -t pronostico-geomagnetico:prueba .
+docker run -d --rm --pull=never --name pronostico-geomagnetico-prueba-local -p 127.0.0.1:8013:8013 -e PORT=8013 pronostico-geomagnetico:prueba
+```
+
+Abre [Monitor Kp](http://127.0.0.1:8013). El contenedor usa un usuario sin privilegios y deja desactivada la emisión automática por defecto. Si necesitas claves, pásalas en tiempo de ejecución con `-e` o `--env-file`. Para detenerlo, ejecuta `docker stop pronostico-geomagnetico-prueba-local`.
+
+Probado por Codex local en el equipo de Alvaro el 7 de diciembre de 2026: compilación, `/health`, `/api/modelos`, `POST /api/pronostico` y `scripts/smoke_test.sh` correctos. No se ha probado en Render ni en otro entorno. Si GFZ revisa los datos que fija `manifiesto.json`, la compilación se detiene en la verificación de hashes.
+
 ### Arquitectura
 
-La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente resume el flujo de datos.
+La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente es el mismo en README, ARQUITECTURA, la presentación y el PDF: fuentes, ingesta, capas Bronze, Silver y Gold (etiquetas conceptuales, no una medallion completa), motor de decisión, servicio, frecuencias y vista de negocio.
 
 ```mermaid
-flowchart LR
-    Arch["Archivo GFZ WDC · nowcast y definitivo"] --> Lote["Evaluación CLI · valida tercios y bloques UTC"]
-    Lote --> Modelo["Boosting GFZ · ajuste por fechas"]
-    Lote --> Resultados["JSON de métricas y CSV por periodo"]
-    Tiempo["API GFZ · Kp de observatorios"] --> Filtro["Bloques cerrados, recepción y calidad"]
-    Filtro --> Modelo
-    Modelo --> Directo["FastAPI · emisión y registro local"]
-    Tiempo --> Obs["Observación tras cierre · provisional o definitiva"]
-    Obs --> Directo
-    NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
-    NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
-    NOAA --> Mixto["Sistema mixto · Kp ampliado + viento NOAA"]
-    Mixto --> Directo
-    Directo --> Resumen["Resumen · plantilla determinista + explicación de Groq"]
-    Resumen --> Web
-    II --> APIII["API histórica · sin pantalla propia"]
-    Directo --> Web["Monitor Kp · directo, observado y evaluación"]
-    Resultados --> Web
-    Datos --> Web
+flowchart TB
+    subgraph FUENTES[1 · Fuentes]
+        GFZ[GFZ Potsdam<br/>Kp: archivo WDC y API]
+        NOAA[NOAA SWPC<br/>viento solar en L1]
+        OMNI[NASA OMNI2<br/>archivos anuales]
+    end
+    subgraph INGESTA[2 · Ingesta]
+        DL[download_data.py<br/>entrenar_artefactos_mixtos.py<br/>evaluacion.py<br/>lote]
+        LIVE[fuentes.py<br/>sondeo en cada emisión]
+    end
+    RAW[(Bronze · raw<br/>data/raw + manifiesto.json en la raíz<br/>sha256 de 54 archivos de datos y 2 artefactos,<br/>verificado al terminar el entrenamiento mixto)]
+    DQ{Validación<br/>y calidad}
+    FALL[Sin cuarentena independiente<br/>descarte de entradas inválidas y abstención con motivo<br/>bloques abiertos, duplicados, satélites ambiguos,<br/>medidas futuras, viento incompleto]
+    subgraph TRANSF[Silver · Transformación]
+        FEAT[preprocessor, features, operativo, tormentas<br/>medias de viento de 3 h, retardos de Kp de bloques cerrados<br/>y calendario del bloque objetivo]
+    end
+    subgraph MODELO[Modelo y evaluación · lote]
+        TRAIN[train.py, evaluacion.py,<br/>entrenar_artefactos_mixtos.py<br/>evaluar_artefacto_servido.py, solo evalúa<br/>corte del mixto elegido en 2024-2025]
+        ART[(Gold · 4 artefactos .joblib<br/>mixto con viento y respaldo sin viento, con hash;<br/>modelo de clase GFZ e histórico OMNI2 del Proyecto II)]
+    end
+    subgraph MOTOR[Motor de decisión · sondeo]
+        EMIT[operativo.py<br/>operativo_tormentas.py<br/>Kp del siguiente bloque<br/>y aviso experimental de tormenta]
+    end
+    subgraph SERV[Servicio · FastAPI en Render Free]
+        API[web.py<br/>API REST]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera<br/>emisiones y abstenciones)]
+        GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
+    end
+    DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
+    USER([Usuario<br/>consulta el monitor y decide por su cuenta<br/>si vigila una posible tormenta])
+    GFZ -- cada intento de emisión y consulta de observación --> LIVE
+    NOAA -- cada intento del sistema mixto y diagnóstico bajo demanda --> LIVE
+    GFZ -- lote, preparación o build --> DL
+    OMNI -- lote, preparación o build --> DL
+    DL --> RAW --> DQ
+    LIVE --> DQ
+    DQ -- OK --> FEAT
+    DQ -. KO .-> FALL
+    FALL -. respaldo sin viento o abstención .-> EMIT
+    FEAT -- datos históricos --> TRAIN --> ART
+    ART -- carga los 3 operativos --> EMIT
+    FEAT -- entradas en vivo --> EMIT
+    EMIT -- resultado o abstención --> API
+    EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
+    AUD --> API
+    API -- observación incorporada --> AUD
+    TRAIN -- informes de evaluación JSON y CSV, incluido evaluacion_servido.json --> API
+    API -- consultas de viento y Kp observado --> LIVE
+    API -- resumen por id --> GROQ
+    GROQ -- texto --> API
+    API -- JSON --> DASH -- información para decidir si vigilar --> USER
+    DASH -- botón Incorporar Kp observado --> API
+    DASH -- consulta al abrir, periódica, /health cada 5 min, y por botón --> API
+    AUTO[Emisión automática asyncio, KP_EMISION_AUTO=1<br/>90 s tras cada cierre UTC de 3 h<br/>espera de 2 min entre intentos, hasta 6<br/>idempotente por bloque y versión] -.-> EMIT
+    PING[UptimeRobot 5 min y cron-job.org 10 min<br/>pings a /health que reducen<br/>la suspensión por inactividad] -.-> API
+    CI[GitHub Actions<br/>pytest y pruebas JS, cobertura mínima 60 %<br/>comprueba el código, no despliega] -.-> API
+    REND[Despliegue manual en Render<br/>desde main] -.-> API
+    MON[Monitorización<br/>logging, /health con ciclo automático,<br/>seguimiento con frescura y cobertura] -.-> DQ
+    MON -.-> EMIT
+    MON -.-> API
+    classDef src fill:#FFFFFF,stroke:#3B5B8C,stroke-width:2px,color:#1B2A41
+    classDef proc fill:#FFF4D6,stroke:#B7791F,color:#1B2A41
+    classDef store fill:#E3F0FF,stroke:#3B5B8C,color:#1B2A41
+    classDef qual fill:#FFE8D6,stroke:#C05621,color:#1B2A41
+    classDef logic fill:#FDE2E4,stroke:#B83280,color:#1B2A41
+    classDef use fill:#EADCF8,stroke:#6B46C1,color:#1B2A41
+    classDef ctl fill:#E6F4EA,stroke:#2F855A,color:#1B2A41,stroke-dasharray:4 3
+    class GFZ,NOAA,OMNI src
+    class DL,LIVE,FEAT,TRAIN proc
+    class RAW,ART,AUD store
+    class DQ,FALL qual
+    class EMIT,GROQ,API logic
+    class DASH,USER use
+    class AUTO,PING,CI,REND,MON ctl
 ```
 
 Los botones consumen la API real, servida por la misma aplicación. Uvicorn registra accesos, fallos de proveedor y emisiones. El único mock generativo aparece etiquetado en el histórico. El cálculo numérico lo hace sklearn.
@@ -218,13 +299,13 @@ Se conservó HistGradientBoostingRegressor con la configuración del Proyecto II
 
 La persistencia retrospectiva usa B−6 h sobre el mismo conjunto de bloques que el modelo de cada periodo. Es una **aproximación de disponibilidad**: el archivo GFZ mensual guarda valores revisados, sin recibos históricos. La comparación con la persistencia efectivamente recibida empieza con el registro operativo. El Proyecto II usa su regla de tres horas tras el cierre y un modelo, fuentes y fechas diferentes.
 
-**Modelo de clase (GFZ):** enero–septiembre de 2026, 83 bloques de tormenta.
+**Modelo de clase (GFZ):** enero–septiembre de 2026, 83 bloques de tormenta. «—» en precisión: el modelo no predijo ninguna tormenta, así que no hay denominador (igual que en el panel).
 
 | Periodo, cobertura y tormentas | Método | MAE | RMSE | R² | MAE Kp ≥ 5 | Precisión | Recall | F1 | VN / FP / FN / VP |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| GFZ 2023 · 2.920/2.920 (100 %) · 81 | Boosting | 0,816 | 1,057 | 0,331 | 2,590 | 0,000 | 0,000 | 0,000 | 2.839 / 0 / 81 / 0 |
+| GFZ 2023 · 2.920/2.920 (100 %) · 81 | Boosting | 0,816 | 1,057 | 0,331 | 2,590 | — | 0,000 | 0,000 | 2.839 / 0 / 81 / 0 |
 | | Persistencia | 0,898 | 1,174 | 0,175 | 1,675 | 0,341 | 0,358 | 0,349 | 2.783 / 56 / 52 / 29 |
-| GFZ ene–sep 2026 · 2.184/2.184 (100 %) · 83 | Boosting | 0,808 | 1,064 | 0,394 | 2,632 | 0,000 | 0,000 | 0,000 | 2.101 / 0 / 83 / 0 |
+| GFZ ene–sep 2026 · 2.184/2.184 (100 %) · 83 | Boosting | 0,808 | 1,064 | 0,394 | 2,632 | — | 0,000 | 0,000 | 2.101 / 0 / 83 / 0 |
 | | Persistencia | 0,862 | 1,131 | 0,315 | 1,723 | 0,341 | 0,349 | 0,345 | 2.045 / 56 / 54 / 29 |
 | Proyecto II 2024–2025 · 5.703/5.848 (97,5 %) · 249 | Boosting OMNI | 0,675 | 0,891 | 0,588 | 1,335 | 0,763 | 0,349 | 0,479 | 5.427 / 27 / 162 / 87 |
 | | Persistencia OMNI | 0,863 | 1,143 | 0,322 | 1,551 | 0,469 | 0,462 | 0,466 | 5.324 / 130 / 134 / 115 |
@@ -242,11 +323,13 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | API | Uso |
 | --- | --- |
 | `POST /api/pronostico` | Solicita, calcula y registra una emisión si las entradas son válidas. |
-| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local, más `frescura`: estado del servicio (`al_dia`, `en_ventana`, `retrasada` o `sin_datos`), bloque esperado, próxima emisión esperada, última emisión y última emisión automática. Cada emisión guarda su `origen` (`automatica` o `manual`). |
+| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local, más `abstenciones` (recuento por motivo y las más recientes, guardadas aparte en `abstenciones/`) y `frescura`: estado del servicio (`al_dia`, `en_ventana`, `retrasada` o `sin_datos`), bloque esperado, próxima emisión esperada, última emisión y última emisión automática. Cada emisión guarda su `origen` (`automatica` o `manual`). |
 | `GET /api/pronosticos/{id}/resumen` | Resumen en lenguaje natural (Groq con plantilla local de respaldo, con etiqueta de origen). |
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
+| `GET /api/kp-observado` | Serie de Kp observado de GFZ: `?desde=AAAA-MM-DD&dias=1..31` (7 por defecto); la usa el panel Observado. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
+| `GET /api/evaluacion-servido` | Informe congelado del sistema mixto servido (ene–oct 2026) que alimenta la franja discreta «Sistema servido» del panel, con `estado` y `corresponde_modelo_cargado` (compara los hashes del informe con los artefactos cargados). Si el archivo falta o está roto devuelve `informe_no_disponible`. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los modelos. `/health` incluye `ciclo_automatico` (activo, último intento, último estado, última emisión; en memoria, se reinicia con el servicio). Responde 200 también en `degradado`: mira `estado`, no solo el código HTTP. |
 
@@ -257,7 +340,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **171 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático y texto de frescura). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **177 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático, texto de frescura y abstenciones, periodo reciente de evaluación y métricas sin casos). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79,8 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
@@ -461,7 +544,7 @@ El error medio es menor que persistencia en los ocho años. La detección es
 **no concluyente, con ventaja pequeña e inestable**: pierde en 2024–2025.
 Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
 
-**Sistema mixto servido, medido con los artefactos canónicos** (`modelo_tormentas` con corte 4,1 y `modelo_kp_ampliado` con corte 3,9, hashes de `manifiesto.json`, política: viento si la fila lo tiene completo, si no Kp ampliado). Se mide con `python scripts/evaluar_artefacto_servido.py`, que solo lee los artefactos y escribe `data/processed/evaluacion_servido.json`. Ajuste anterior a 2024, el corte se elige con 2024–2025 y **enero–octubre de 2026 es posterior al ajuste y a la validación**, así que es la medida fuera de muestra.
+**Sistema mixto servido, medido con los artefactos canónicos** (`modelo_tormentas` con corte 4,1 y `modelo_kp_ampliado` con corte 3,9, hashes de `manifiesto.json`, política: viento si la fila lo tiene completo, si no Kp ampliado). Se mide con `python scripts/evaluar_artefacto_servido.py`, que solo lee los artefactos y escribe `data/processed/evaluacion_servido.json`. El informe que sirve la web está en `src/pronostico_geomagnetico/informes/evaluacion_servido.json` (se regenera con `--salida` apuntando ahí); en Render el disco se reinicia, por eso va dentro del código. Ajuste anterior a 2024, el corte se elige con 2024–2025 y **enero–octubre de 2026 es posterior al ajuste y a la validación**, así que es la medida fuera de muestra.
 
 | Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
 | --- | ---: | ---: | --- |

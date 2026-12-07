@@ -188,6 +188,7 @@
         <p class="eyebrow">Validación</p>
         <h2 id="eval-titulo" class="section-title">Evaluación retrospectiva (modelo de clase, OMNI2)</h2>
         <p>Comparación con la persistencia bajo una regla fija de disponibilidad. Los archivos GFZ conservan versiones revisadas.</p>
+        <p>Este panel evalúa el modelo de clase. El sistema mixto que sirve el Directo se mide con <code>scripts/evaluar_artefacto_servido.py</code>; sus resultados están en el README.</p>
       </div>
       <form id="form-evaluacion" class="controls">
         <div class="filters"><label for="periodo-eval">Evaluación</label><select id="periodo-eval" required></select></div>
@@ -201,6 +202,8 @@
         <div class="chart-block"><h3>Observado frente a previsto</h3><div class="legend"><span class="fit">Modelo</span><span class="ref">Predicción perfecta</span></div><div id="eval-dispersion" class="chart" data-grafica="dispersion"></div></div>
       </div>
       <div class="evaluation-metrics" id="metricas-eval"></div>
+      <p class="nota-clase">Este modelo estima el Kp numérico y rara vez llega a Kp ≥ 5, por eso su F1 en tormentas es bajo o nulo. Su ventaja está en el error medio (MAE). La detección de tormentas se mide con el sistema mixto del Directo, en la franja siguiente.</p>
+      <p id="franja-servido" class="strip-servido" hidden></p>
     </section>
 
     <section class="section scope" aria-labelledby="alcance">

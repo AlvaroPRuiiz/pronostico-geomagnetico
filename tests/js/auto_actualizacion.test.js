@@ -99,3 +99,4 @@ const avanzar = async hasta => {
 })().catch(e => { console.error(e); process.exit(1); });
 
 require("./frescura.test.js"); // el CI ejecuta solo este archivo: incluye la prueba del texto de frescura
+require("./periodo_reciente.test.js"); // y la del periodo reciente y las métricas sin casos
