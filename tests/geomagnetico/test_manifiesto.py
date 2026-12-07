@@ -45,3 +45,11 @@ def test_verificar_detecta_corte_lateral_distinto(tmp_path, monkeypatch, manifie
     meta["corte_tormenta"] = 4.3
     (salida / "modelo_x.json").write_text(json.dumps(meta), encoding="utf-8")
     assert manifiesto_mod.verificar(directorio_artefactos=salida) == 1
+
+
+def test_verificar_exige_sha256_modelo_en_el_json_lateral(tmp_path, monkeypatch, manifiesto_mod):
+    salida = _prepara(tmp_path, monkeypatch, manifiesto_mod)
+    meta = json.loads((salida / "modelo_x.json").read_text(encoding="utf-8"))
+    del meta["sha256_modelo"]
+    (salida / "modelo_x.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert manifiesto_mod.verificar(directorio_artefactos=salida) == 1
