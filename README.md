@@ -141,8 +141,13 @@ El test comparó los tres métodos sobre 5.703 emisiones, de las cuales
 | Regresión lineal | 0,745 | 1,780 |
 | Gradient Boosting | 0,675 | 1,335 |
 
-La persistencia supone un margen de tres horas tras el cierre del bloque
-para disponer de su Kp. La evaluación es retrospectiva sobre OMNI.
+La persistencia de esta tabla usa el Kp del bloque que empieza 6 h antes del
+objetivo (el Kp disponible con el margen de publicación de GFZ). La evaluación
+es retrospectiva sobre OMNI. Atención: `metricas_entrenamiento.json` (`train.py`)
+usa otra persistencia más favorable, el Kp del bloque inmediatamente anterior
+(B−3 h), y da MAE 0,669 frente a 0,675 del Boosting. Son dos baselines distintos
+sobre los mismos años: frente a B−6 h el Boosting gana (0,675 frente a 0,863);
+frente a B−3 h no gana. No son la misma comparación.
 
 Scikit-learn calcula el Kp. El cliente de IA recibe el resultado y el
 intervalo para redactar un resumen. El modo `mock`, usado en los tests,
@@ -152,7 +157,7 @@ El cliente (`ai_client.py`) llama al proveedor con timeout de 30 s y hasta 3 int
 
 **Resumen en vivo (Groq).** La web pide `GET /api/pronosticos/{id}/resumen` tras mostrar el pronóstico. `resumen.py` pasa a Groq un contexto cerrado (Kp previsto, bloque UTC, modelo, modo sin viento, umbrales 4 y 5) con un presupuesto de 8 s y una sola llamada, sin reintento; el Kp lo calcula siempre scikit-learn. El encabezado (Kp, bloque, riesgo) es una plantilla determinista y Groq solo añade una explicación sin cifras; si su texto trae cifras o afirma una alerta confirmada, si Groq falla, tarda o falta `GROQ_API_KEY`, la web muestra una plantilla local determinista y lo indica. Hay una generación por pronóstico y bloque (caché), no por visitante. La web lo etiqueta como «generado con IA: Groq» o «texto de plantilla local, sin IA». Los tests usan un cliente simulado y no llaman a la red. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los mensajes de estado y los errores van por `logging`; `print` queda solo para el resultado que la CLI muestra al usuario (el Kp de `predict.py` y el resumen de `evaluacion.py`). Los tests usan un cliente simulado. Proveedor `groq` (`--provider groq`): usa la capa gratuita de Groq con `GROQ_API_KEY` y el modelo de `GROQ_MODEL` (por defecto `openai/gpt-oss-120b`), ambos en `.env`. Llamada real: el 4 de diciembre de 2026 respondió con ese modelo. Hugging Face (`openai/gpt-oss-20b`) devolvió `402 Payment Required` en la misma fecha con un token gratuito, por eso la llamada real se hizo con Groq. `pytest -m groq_real` repite la llamada y se salta si no hay `GROQ_API_KEY`.
 
-`train.py` es el único que escribe artefactos: guarda el Joblib y, tras entrenar con 2000–2023, evalúa en 2024–2025 frente a la persistencia y escribe `data/processed/metricas_entrenamiento.json`. `predict.py` solo lee el modelo. Ese JSON describe el modelo del Proyecto II; no sustituye a la evaluación operativa de Monitor Kp.
+`train.py` es el único que escribe artefactos: guarda el Joblib y, tras entrenar con 2000–2023, evalúa en 2024–2025 frente a la persistencia de B−3 h (la del bloque inmediatamente anterior, más exigente que la B−6 h de la tabla anterior) y escribe `data/processed/metricas_entrenamiento.json`. `predict.py` solo lee el modelo. Ese JSON describe el modelo del Proyecto II; no sustituye a la evaluación operativa de Monitor Kp.
 
 El cliente utiliza la tarea `chat_completion`. En GitHub Actions se ejecuta con el proveedor `mock`, sin credenciales ni llamadas externas.
 
