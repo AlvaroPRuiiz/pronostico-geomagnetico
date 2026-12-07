@@ -369,7 +369,7 @@ function pintarMetricas(id, c, operativo = false) {
   caja.append(pista);
   contenedor.append(caja, nodo("p", "VN: verdaderos negativos · FP: falsos positivos · FN: falsos negativos · VP: verdaderos positivos."));
   if (!c.modelo.tormentas) {
-    contenedor.append(nodo("p", "No hubo tormentas (Kp ≥ 5) en esta ventana: recall y F1 no se pueden calcular (—). Elige otro periodo para verlas."));
+    contenedor.append(nodo("p", "Sin tormentas (Kp ≥ 5) en estos bloques: recall y F1 no se pueden calcular (—)."));
   }
   if (c.modelo.tormentas && c.modelo.matriz[1][1] === 0) {
     contenedor.append(nodo("p", "Con el umbral de Kp previsto ≥ 5, el modelo no detectó ninguna tormenta de esta muestra."));
