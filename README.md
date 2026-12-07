@@ -242,13 +242,13 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | API | Uso |
 | --- | --- |
 | `POST /api/pronostico` | Solicita, calcula y registra una emisión si las entradas son válidas. |
-| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local. |
+| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local, más `frescura`: estado del servicio (`al_dia`, `en_ventana`, `retrasada` o `sin_datos`), bloque esperado, próxima emisión esperada, última emisión y última emisión automática. Cada emisión guarda su `origen` (`automatica` o `manual`). |
 | `GET /api/pronosticos/{id}/resumen` | Resumen en lenguaje natural (Groq con plantilla local de respaldo, con etiqueta de origen). |
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
-| `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los dos modelos. |
+| `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los modelos. `/health` incluye `ciclo_automatico` (activo, último intento, último estado, última emisión; en memoria, se reinicia con el servicio). Responde 200 también en `degradado`: mira `estado`, no solo el código HTTP. |
 
 ### Tests y CI
 
@@ -257,7 +257,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **161 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **169 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las dos pruebas de JavaScript (refresco automático y texto de frescura). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
