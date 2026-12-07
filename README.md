@@ -245,7 +245,7 @@ flowchart TB
     EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
     AUD --> API
     API -- observación incorporada --> AUD
-    TRAIN -- informes de evaluación JSON y CSV --> API
+    TRAIN -- informes de evaluación JSON y CSV, incluido evaluacion_servido.json --> API
     API -- consultas de viento y Kp observado --> LIVE
     API -- resumen por id --> GROQ
     GROQ -- texto --> API
@@ -329,6 +329,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
 | `GET /api/kp-observado` | Serie de Kp observado de GFZ: `?desde=AAAA-MM-DD&dias=1..31` (7 por defecto); la usa el panel Observado. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
+| `GET /api/evaluacion-servido` | Informe congelado del sistema mixto servido (ene–oct 2026) que alimenta la franja discreta «Sistema servido» del panel, con `estado` y `corresponde_modelo_cargado` (compara los hashes del informe con los artefactos cargados). Si el archivo falta o está roto devuelve `informe_no_disponible`. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los modelos. `/health` incluye `ciclo_automatico` (activo, último intento, último estado, última emisión; en memoria, se reinicia con el servicio). Responde 200 también en `degradado`: mira `estado`, no solo el código HTTP. |
 
@@ -339,7 +340,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **174 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático, texto de frescura y abstenciones, periodo reciente de evaluación y métricas sin casos). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79,6 %.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **177 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático, texto de frescura y abstenciones, periodo reciente de evaluación y métricas sin casos). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79,8 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
@@ -543,7 +544,7 @@ El error medio es menor que persistencia en los ocho años. La detección es
 **no concluyente, con ventaja pequeña e inestable**: pierde en 2024–2025.
 Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
 
-**Sistema mixto servido, medido con los artefactos canónicos** (`modelo_tormentas` con corte 4,1 y `modelo_kp_ampliado` con corte 3,9, hashes de `manifiesto.json`, política: viento si la fila lo tiene completo, si no Kp ampliado). Se mide con `python scripts/evaluar_artefacto_servido.py`, que solo lee los artefactos y escribe `data/processed/evaluacion_servido.json`. Ajuste anterior a 2024, el corte se elige con 2024–2025 y **enero–octubre de 2026 es posterior al ajuste y a la validación**, así que es la medida fuera de muestra.
+**Sistema mixto servido, medido con los artefactos canónicos** (`modelo_tormentas` con corte 4,1 y `modelo_kp_ampliado` con corte 3,9, hashes de `manifiesto.json`, política: viento si la fila lo tiene completo, si no Kp ampliado). Se mide con `python scripts/evaluar_artefacto_servido.py`, que solo lee los artefactos y escribe `data/processed/evaluacion_servido.json`. El informe que sirve la web está en `src/pronostico_geomagnetico/informes/evaluacion_servido.json` (se regenera con `--salida` apuntando ahí); en Render el disco se reinicia, por eso va dentro del código. Ajuste anterior a 2024, el corte se elige con 2024–2025 y **enero–octubre de 2026 es posterior al ajuste y a la validación**, así que es la medida fuera de muestra.
 
 | Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
 | --- | ---: | ---: | --- |

@@ -44,7 +44,7 @@ flowchart TB
     EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
     AUD --> API
     API -- observación incorporada --> AUD
-    TRAIN -- informes de evaluación JSON y CSV --> API
+    TRAIN -- informes de evaluación JSON y CSV, incluido evaluacion_servido.json --> API
     API -- consultas de viento y Kp observado --> LIVE
     API -- resumen por id --> GROQ
     GROQ -- texto --> API

@@ -151,6 +151,8 @@ dd { margin: 0; font-family: var(--mono); font-size: .94rem; line-height: 1.45; 
 .times > div:last-child { padding-right: 0 }
 .times dd { font-size: clamp(1.02rem, 1.65vw, 1.45rem); margin-top: .42rem }
 .notice { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line-strong); color: var(--muted); font-size: .93rem }
+.strip-servido { margin: .5rem 0 0; padding: .1rem 0 .1rem .8rem; border-left: 2px solid var(--line-strong); color: var(--muted); font-size: .86rem; line-height: 1.45 }
+.strip-servido[data-estado="aviso"] { color: var(--amber) }
 .notice[data-estado="bueno"] { color: var(--accent) }
 .notice[data-estado="aviso"] { color: var(--amber) }
 .forecast-meta .notice { margin: 0; padding: .65rem 0 0; border-top: 1px solid var(--line-strong); font-size: .94rem; color: var(--paper) }
