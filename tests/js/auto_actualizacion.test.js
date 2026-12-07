@@ -97,3 +97,5 @@ const avanzar = async hasta => {
     "el tramo máximo llega hasta Kp 9");
   console.log("ok");
 })().catch(e => { console.error(e); process.exit(1); });
+
+require("./frescura.test.js"); // el CI ejecuta solo este archivo: incluye la prueba del texto de frescura

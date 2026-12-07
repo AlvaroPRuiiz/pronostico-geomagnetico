@@ -34,7 +34,7 @@ from .modelos import MODELOS, MODELO_CLASE, MODELO_DEFECTO
 from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
 from .resumen import Resumidor
-from .registros import (carpeta_bloque, con_observacion, guardar_auditoria, leer_auditoria,
+from .registros import (carpeta_bloque, con_observacion, existe_emision, guardar_auditoria, leer_auditoria,
                        mejor_observacion, seguimiento)
 from .validator import validate_omni
 
@@ -140,7 +140,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             raise HTTPException(422, "Modelo desconocido.")
         return app.state.modelos[clave]
 
-    def emitir(clave=MODELO_DEFECTO):
+    def emitir(clave=MODELO_DEFECTO, origen="manual"):
         modelo, info = elegir(clave)
         if clave == MODELO_CLASE:
             resultado = emitir_kp(modelo, descargar, reloj)
@@ -153,17 +153,30 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             if resultado.get("modo_modelo") == "kp_ampliado":
                 info = app.state.info_fallback | {"version": info["version"], "version_sistema": info["version"]}
                 resultado["modelo_usado_version"] = app.state.info_fallback["version"]
-        resultado |= {"modelo": info, "modelo_id": clave}
+        resultado |= {"modelo": info, "modelo_id": clave, "origen": origen}
         if resultado["estado"] == "emitido":
             resultado["auditoria_id"] = guardar_auditoria(carpeta_auditoria / "directo", resultado)
         LOG.info("Directo %s: %s", resultado["objetivo_inicio"],
                  resultado.get("motivo", resultado["estado"]))
         return resultado
 
+    # Estado del ciclo automático en memoria (se reinicia con el servicio); /health lo muestra.
+    ciclo = {"activo": os.getenv("KP_EMISION_AUTO") == "1", "ultimo_intento": None,
+             "ultimo_estado": None, "ultima_emision": None}
+
     async def emision_automatica():
         """La emisión automática usa el modelo por defecto (el mixto Kp + viento solar,
         con su respaldo solo-Kp declarado); el modelo de clase queda como opción."""
-        return await asyncio.to_thread(emitir, MODELO_DEFECTO)
+        # Idempotente por bloque y versión: si el servicio ya emitió automáticamente para el
+        # bloque objetivo (reintento tras un fallo posterior al guardado, dos instancias solapadas),
+        # no guarda otra. Las emisiones manuales (web) no cuentan y siguen guardándose.
+        objetivo = reloj().floor("3h") + BLOQUE
+        version = elegir(MODELO_DEFECTO)[1].get("version")
+        if await asyncio.to_thread(existe_emision, carpeta_auditoria, version, objetivo, "automatica"):
+            LOG.info("Emisión automática omitida: el bloque %s ya tiene una emisión automática.", objetivo)
+            return {"estado": "ya_emitido", "motivo": "emision_automatica_existente",
+                    "objetivo_inicio": objetivo.isoformat(), "modelo_id": MODELO_DEFECTO}
+        return await asyncio.to_thread(emitir, MODELO_DEFECTO, "automatica")
 
     async def ciclo_automatico():
         """Con KP_EMISION_AUTO=1 emite sola 90 s después de cada cierre de bloque de 3 h UTC.
@@ -174,10 +187,16 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             cierre = reloj().ceil("3h") if reloj() != reloj().floor("3h") else reloj() + BLOQUE
             await asyncio.sleep(max(0, (cierre + pd.Timedelta(seconds=90) - reloj()).total_seconds()))
             for _ in range(6):
+                ciclo["ultimo_intento"] = reloj().isoformat()
                 try:
-                    if (await emision_automatica())["estado"] == "emitido":
+                    resultado = await emision_automatica()
+                    ciclo["ultimo_estado"] = resultado["estado"]
+                    if resultado["estado"] in ("emitido", "ya_emitido"):
+                        if resultado["estado"] == "emitido":
+                            ciclo["ultima_emision"] = ciclo["ultimo_intento"]
                         break
                 except Exception as error:  # el ciclo no debe morir por un fallo puntual
+                    ciclo["ultimo_estado"] = "error"
                     LOG.error("Emisión automática fallida: %s", error)
                 await asyncio.sleep(120)
 
@@ -272,7 +291,7 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
                   "modelo_mixto": estado_mixto}
         return {"estado": "ok" if estado_mixto == "cargado" else "degradado", "checks": checks,
                 "modelo": app.state.info, "modelo_operativo": app.state.info_operativo,
-                "modelo_mixto": info_mixto}
+                "modelo_mixto": info_mixto, "ciclo_automatico": dict(ciclo)}
 
     @app.get("/api/modelos")
     def modelos():

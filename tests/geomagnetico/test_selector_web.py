@@ -292,3 +292,29 @@ def test_seguimiento_separa_cobertura_de_emision_y_de_observacion(artefactos):
         ce = r["cobertura_emision"]
         assert ce["programados"] >= 7 and ce["emitidos"] == 0 and ce["cobertura"] == 0
         assert r["comparacion"]["cobertura"] is None
+
+
+def test_emision_automatica_marca_origen_y_manual_no(artefactos):
+    with TestClient(app_completa(artefactos)) as cliente:
+        auto = asyncio.run(cliente.app.state.emision_automatica())
+        manual = cliente.post("/api/pronostico").json()
+        assert auto["origen"] == "automatica" and manual["origen"] == "manual"
+        salud = cliente.get("/health").json()
+        assert set(salud["ciclo_automatico"]) == {"activo", "ultimo_intento", "ultimo_estado", "ultima_emision"}
+        frescura = cliente.get("/api/seguimiento?dias=1").json()["frescura"]
+        assert frescura["ultima_emision_automatica"] is not None
+
+
+def test_emision_automatica_idempotente_por_bloque_y_version(artefactos):
+    from pathlib import Path
+
+    with TestClient(app_completa(artefactos)) as cliente:
+        primera = asyncio.run(cliente.app.state.emision_automatica())
+        segunda = asyncio.run(cliente.app.state.emision_automatica())
+        assert primera["estado"] == "emitido"
+        assert segunda["estado"] == "ya_emitido" and segunda["motivo"] == "emision_automatica_existente"
+        # Una emisión manual del mismo bloque sigue guardándose (evidencia de la pestaña).
+        manual = cliente.post("/api/pronostico").json()
+        assert manual["estado"] == "emitido" and manual["origen"] == "manual"
+        r = cliente.get("/api/seguimiento?dias=1").json()
+        assert r["emisiones"] == 2 and len(r["serie"]) == 1
