@@ -184,7 +184,8 @@ flowchart LR
     Obs --> Directo
     NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
     NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
-    NOAA --> Modelo
+    NOAA --> Mixto["Sistema mixto · Kp ampliado + viento NOAA"]
+    Mixto --> Directo
     Directo --> Resumen["Resumen · plantilla determinista + explicación de Groq"]
     Resumen --> Web
     II --> APIII["API histórica · sin pantalla propia"]
@@ -460,18 +461,25 @@ El error medio es menor que persistencia en los ocho años. La detección es
 **no concluyente, con ventaja pequeña e inestable**: pierde en 2024–2025.
 Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
 
-**Sistema mixto entregado, evaluación del artefacto del entorno anterior:** enero–octubre de 2026, 90 bloques de tormenta.
+**Sistema mixto servido, medido con los artefactos canónicos** (`modelo_tormentas` con corte 4,1 y `modelo_kp_ampliado` con corte 3,9, hashes de `manifiesto.json`, política: viento si la fila lo tiene completo, si no Kp ampliado). Se mide con `python scripts/evaluar_artefacto_servido.py`, que solo lee los artefactos y escribe `data/processed/evaluacion_servido.json`. Ajuste anterior a 2024, el corte se elige con 2024–2025 y **enero–octubre de 2026 es posterior al ajuste y a la validación**, así que es la medida fuera de muestra.
+
+| Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
+| --- | ---: | ---: | --- |
+| Ene–oct 2026, servido (2.432 bloques, 90 tormentas) | 0,728 | 0,427 | 35 / 39 / 55 |
+| Mismas filas, persistencia | 0,854 | 0,346 | 31 / 58 / 59 |
+| 2024–2025, servido (validación, elige el corte; 5.848 bloques, 253 tormentas) | 0,742 | 0,452 | 119 / 155 / 134 |
+| Mismas filas, persistencia | 0,860 | 0,466 | 118 / 135 / 135 |
+
+En 2024–2025 el F1 del servido no supera a la persistencia (0,452 frente a 0,466) y el corte se eligió en ese mismo periodo. Medido sobre 2019–oct 2026 (22.888 bloques, 528 tormentas) el servido da MAE 0,677 y F1 0,443, pero 2019–2023 es periodo de ajuste, por lo que esa fila no es una medida fuera de muestra y no se usa como evidencia.
+
+**Experimento retrospectivo con reajuste anual** (`comparar_modelos.py`, un modelo por año, no son los artefactos servidos):
 
 | Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
 | --- | ---: | ---: | --- |
 | 2019–oct 2026, sistema mixto | 0,706 | 0,381 | 235 / 472 / 293 |
 | Mismas filas, persistencia | 0,818 | 0,366 | 193 / 334 / 335 |
-| Ene–oct 2026, mixto (2.432 bloques, 90 tormentas) | 0,732 | 0,411 | 30 / 26 / 60 |
-| Mismas filas, persistencia | 0,854 | 0,346 | 31 / 58 / 59 |
 
-Aviso: estas cifras (MAE 0,732 frente a 0,854) son el resultado retrospectivo del artefacto medido en el entorno anterior (cortes 4,3/3,9). El artefacto canónico que sirve Render usa los cortes 4,1/3,9 y los hashes de `manifiesto.json`. No se ha recalculado esta tabla con él, y el modelo y la cifra publicada no se han cambiado.
-
-Bootstrap pareado por bloques de **7 días, 3.000 réplicas**, sistema mixto menos
+Bootstrap pareado por bloques de **7 días, 3.000 réplicas**, del experimento con reajuste anual (no de los artefactos servidos), sistema mixto menos
 persistencia: diferencia F1 agregada +0,0147, IC95% [−0,0177, +0,0474]; en 2026
 +0,0646, IC [−0,0137, +0,1206]. Incluyen cero. Diferencia MAE agregada −0,1119,
 IC [−0,1193, −0,1045]; en 2026 −0,1219, IC [−0,1456, −0,0992]. Son intervalos
