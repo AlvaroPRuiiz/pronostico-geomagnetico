@@ -172,7 +172,7 @@ def test_emision_automatica_tras_cada_cierre_de_bloque(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "guardar_auditoria", lambda carpeta, datos: "id")
     monkeypatch.setenv("KP_EMISION_AUTO", "1")
     app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
-                    reloj=lambda: reloj["ahora"])
+                    carpeta_auditoria=tmp_path / "auditoria", reloj=lambda: reloj["ahora"])
     with TestClient(app):
         for _ in range(100):
             if len(esperas) >= 3:
@@ -303,3 +303,50 @@ def test_seguimiento_ignora_registro_sin_emision(tmp_path):
         "modelo": {"version": "v"}, "objetivo_inicio": "2026-11-30T06:00:00+00:00"}), encoding="utf-8")
     r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
     assert r["emisiones"] == 0
+
+
+def test_abstencion_se_guarda_aparte_con_motivo_y_no_cambia_el_seguimiento(tmp_path):
+    from src.pronostico_geomagnetico.registros import guardar_abstencion, seguimiento
+
+    ahora = pd.Timestamp("2026-11-30T14:10Z")
+    base = {"estado": "sin_pronostico", "motivo": "kp_incompleto", "modelo_id": "m",
+            "objetivo_inicio": pd.Timestamp("2026-11-30T15:00Z"), "objetivo_fin": "2026-11-30T18:00:00+00:00"}
+    assert guardar_abstencion(tmp_path, base | {"origen": "automatica"}, ahora)
+    assert guardar_abstencion(tmp_path, base | {"origen": "automatica"}, ahora)  # cada intento automático
+    assert guardar_abstencion(tmp_path, base | {"origen": "manual"}, ahora)
+    assert guardar_abstencion(tmp_path, base | {"origen": "manual"}, ahora) is None  # repetida: no se duplica
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), ahora)
+    ab = r["abstenciones"]
+    assert ab["total"] == 3 and ab["por_motivo"] == {"kp_incompleto": 3}
+    assert ab["recientes"][0]["objetivo_inicio"] == "2026-11-30 15:00:00+00:00"
+    assert r["emisiones"] == 0 and r["serie"] == [] and r["cobertura_emision"]["emitidos"] == 0
+    assert not (tmp_path / "directo").exists()
+
+
+def test_abstencion_tolera_registro_ilegible_y_fallo_de_escritura(tmp_path):
+    from src.pronostico_geomagnetico.registros import guardar_abstencion, resumen_abstenciones
+
+    ahora = pd.Timestamp("2026-11-30T14:10Z")
+    (tmp_path / "abstenciones").mkdir()
+    (tmp_path / "abstenciones" / "roto.json").write_text("no es json", encoding="utf-8")
+    assert resumen_abstenciones(tmp_path, pd.Timestamp("2026-11-30T00:00Z"))["total"] == 0
+    archivo = tmp_path / "ocupado"
+    archivo.write_text("x", encoding="utf-8")  # una carpeta que es un archivo: la escritura falla
+    assert guardar_abstencion(archivo, {"estado": "sin_pronostico", "motivo": "x", "origen": "automatica"}, ahora) is None
+
+
+def test_emitir_sin_pronostico_registra_la_abstencion(tmp_path, monkeypatch):
+    from src.pronostico_geomagnetico import web
+    from src.pronostico_geomagnetico.registros import resumen_abstenciones
+
+    monkeypatch.setattr(web, "emitir_kp", lambda modelo, descargar, ahora: {
+        "estado": "sin_pronostico", "motivo": "kp_incompleto", "objetivo_inicio": "2026-11-30T15:00:00+00:00"})
+    monkeypatch.setattr(web, "MODELO_DEFECTO", "gradient_boosting")
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path / "auditoria",
+                    reloj=lambda: pd.Timestamp("2026-11-30T14:10Z"))
+    with TestClient(app) as cliente:
+        respuesta = cliente.post("/api/pronostico?modelo=gradient_boosting")
+        assert respuesta.status_code == 200 and respuesta.json()["estado"] == "sin_pronostico"
+    ab = resumen_abstenciones(tmp_path / "auditoria", pd.Timestamp("2026-11-30T00:00Z"))
+    assert ab["total"] == 1 and ab["recientes"][0]["motivo"] == "kp_incompleto"

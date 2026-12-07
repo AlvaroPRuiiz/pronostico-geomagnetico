@@ -35,7 +35,7 @@ from .operativo_tormentas import emitir_tormentas
 from .preprocessor import preprocess_omni
 from .resumen import Resumidor
 from .registros import (carpeta_bloque, con_observacion, existe_emision, guardar_auditoria, leer_auditoria,
-                       mejor_observacion, seguimiento)
+                       guardar_abstencion, mejor_observacion, seguimiento)
 from .validator import validate_omni
 
 
@@ -146,8 +146,10 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
             resultado = emitir_kp(modelo, descargar, reloj)
         else:
             if modelo is None:  # degradado sin componente con viento: se abstiene
-                return {"estado": "sin_pronostico", "motivo": "modelo_no_disponible",
-                        "modelo": info, "modelo_id": clave}
+                sin_modelo = {"estado": "sin_pronostico", "motivo": "modelo_no_disponible",
+                              "modelo": info, "modelo_id": clave}
+                guardar_abstencion(carpeta_auditoria, sin_modelo | {"origen": origen}, reloj())
+                return sin_modelo
             resultado = emitir_tormentas(modelo, descargar, reloj, app.state.corte_tormentas,
                                          app.state.fallback, app.state.corte_fallback)
             if resultado.get("modo_modelo") == "kp_ampliado":
@@ -156,6 +158,8 @@ def crear_app(ruta_modelo=None, carpeta_omni=None, carpeta_auditoria=None,
         resultado |= {"modelo": info, "modelo_id": clave, "origen": origen}
         if resultado["estado"] == "emitido":
             resultado["auditoria_id"] = guardar_auditoria(carpeta_auditoria / "directo", resultado)
+        else:
+            guardar_abstencion(carpeta_auditoria, resultado, reloj())
         LOG.info("Directo %s: %s", resultado["objetivo_inicio"],
                  resultado.get("motivo", resultado["estado"]))
         return resultado

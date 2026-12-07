@@ -224,7 +224,7 @@ flowchart TB
     end
     subgraph SERV[Servicio · FastAPI en Render Free]
         API[web.py<br/>API REST]
-        AUD[(Gold · registros.py<br/>auditoría local, efímera)]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera<br/>emisiones y abstenciones)]
         GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
     end
     DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
@@ -242,7 +242,7 @@ flowchart TB
     ART -- carga los 3 operativos --> EMIT
     FEAT -- entradas en vivo --> EMIT
     EMIT -- resultado o abstención --> API
-    EMIT -- solo emisiones válidas --> AUD
+    EMIT -- emisiones válidas, y abstenciones con motivo aparte --> AUD
     AUD --> API
     API -- observación incorporada --> AUD
     TRAIN -- informes de evaluación JSON y CSV --> API
@@ -323,7 +323,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | API | Uso |
 | --- | --- |
 | `POST /api/pronostico` | Solicita, calcula y registra una emisión si las entradas son válidas. |
-| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local, más `frescura`: estado del servicio (`al_dia`, `en_ventana`, `retrasada` o `sin_datos`), bloque esperado, próxima emisión esperada, última emisión y última emisión automática. Cada emisión guarda su `origen` (`automatica` o `manual`). |
+| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local, más `abstenciones` (recuento por motivo y las más recientes, guardadas aparte en `abstenciones/`) y `frescura`: estado del servicio (`al_dia`, `en_ventana`, `retrasada` o `sin_datos`), bloque esperado, próxima emisión esperada, última emisión y última emisión automática. Cada emisión guarda su `origen` (`automatica` o `manual`). |
 | `GET /api/pronosticos/{id}/resumen` | Resumen en lenguaje natural (Groq con plantilla local de respaldo, con etiqueta de origen). |
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
@@ -338,7 +338,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **171 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático y texto de frescura). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **174 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático, texto de frescura y abstenciones, periodo reciente de evaluación y métricas sin casos). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79,6 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
