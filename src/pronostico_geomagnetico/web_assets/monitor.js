@@ -496,12 +496,17 @@ async function periodoInforme() {
   grafica("eval-dispersion", r.serie, [SERIES[1], SERIES[2]]);
 }
 
+/* Inicio por defecto: la última ventana completa del periodo (sin salir de él). */
+function inicioReciente(p, dias) {
+  const ultimo = Date.parse(p.fin_exclusivo) - 86400000;
+  return new Date(Math.max(Date.parse(p.inicio), ultimo - (Number(dias) - 1) * 86400000)).toISOString().slice(0, 10);
+}
 function cambiarPeriodo() {
   const p = informe.periodos[el("periodo-eval").value];
   const control = el("fecha-eval");
   control.min = p.inicio;
   control.max = new Date(Date.parse(p.fin_exclusivo) - 86400000).toISOString().slice(0, 10);
-  control.value = p.dia_demo;
+  control.value = inicioReciente(p, el("dias-eval").value);
   fechasIso();
   periodoInforme().catch(error => texto("estado-evaluacion", error.message));
 }
