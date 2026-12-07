@@ -56,7 +56,7 @@ def guardar_abstencion(carpeta: Path, resultado: dict, ahora: pd.Timestamp) -> s
                     r = leer_auditoria(ruta)
                 except (ValueError, OSError):
                     continue
-                if all(r.get(k) == registro[k] for k in ("origen", "objetivo_inicio", "motivo", "modelo_id")):
+                if isinstance(r, dict) and all(r.get(k) == registro[k] for k in ("origen", "objetivo_inicio", "motivo", "modelo_id")):
                     return None
         return guardar_auditoria(destino, registro)
     except (OSError, ValueError, TypeError):

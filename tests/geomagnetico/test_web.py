@@ -315,9 +315,11 @@ def test_abstencion_se_guarda_aparte_con_motivo_y_no_cambia_el_seguimiento(tmp_p
     assert guardar_abstencion(tmp_path, base | {"origen": "automatica"}, ahora)  # cada intento automático
     assert guardar_abstencion(tmp_path, base | {"origen": "manual"}, ahora)
     assert guardar_abstencion(tmp_path, base | {"origen": "manual"}, ahora) is None  # repetida: no se duplica
+    (tmp_path / "abstenciones" / "ajeno.json").write_text("[1, 2]", encoding="utf-8")  # JSON válido pero no objeto
+    assert guardar_abstencion(tmp_path, base | {"origen": "manual", "motivo": "otro"}, ahora)  # no rompe la emisión
     r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), ahora)
     ab = r["abstenciones"]
-    assert ab["total"] == 3 and ab["por_motivo"] == {"kp_incompleto": 3}
+    assert ab["total"] == 4 and ab["por_motivo"] == {"kp_incompleto": 3, "otro": 1}
     assert ab["recientes"][0]["objetivo_inicio"] == "2026-11-30 15:00:00+00:00"
     assert r["emisiones"] == 0 and r["serie"] == [] and r["cobertura_emision"]["emitidos"] == 0
     assert not (tmp_path / "directo").exists()
