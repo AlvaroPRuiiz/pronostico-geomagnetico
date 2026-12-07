@@ -367,6 +367,22 @@ function pintarMetricas(id, c, operativo = false) {
   }
 }
 
+function horaUtc(iso) {
+  return iso ? iso.slice(5, 10).replace("-", "/") + " " + iso.slice(11, 16) + " UTC" : "ninguna";
+}
+
+function pintarFrescura(f) {
+  if (!f) return;
+  const estados = {al_dia: "al día", en_ventana: "emisión en curso", retrasada: "retrasada", sin_datos: "sin emisiones"};
+  const p = nodo("p", "Frescura: " + (estados[f.estado] || f.estado) +
+    " · última emisión automática " + horaUtc(f.ultima_emision_automatica) +
+    " · última emisión (cualquier origen) " + horaUtc(f.ultima_emision) +
+    " · próxima esperada " + horaUtc(f.proxima_emision_esperada) + ".");
+  p.id = "frescura-operativa";
+  p.dataset.estado = f.estado;
+  el("metricas-operativas").append(p);
+}
+
 async function actualizarSeguimiento() {
   const r = await api("/api/seguimiento?dias=" + el("rango-operativo").value);
   const pares = r.comparacion.bloques;
@@ -383,6 +399,7 @@ async function actualizarSeguimiento() {
   if (ce && ce.programados) el("metricas-operativas").append(nodo("p",
     "Cobertura de emisión: " + ce.emitidos + "/" + ce.programados + " bloques cerrados (" +
     numero(ce.cobertura * 100, 1) + " %)."));
+  pintarFrescura(r.frescura);
   const cuerpo = el("tabla-operativa");
   cuerpo.replaceChildren();
   for (const fila of [...r.serie].reverse()) {

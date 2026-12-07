@@ -184,7 +184,8 @@ flowchart LR
     Obs --> Directo
     NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
     NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
-    NOAA --> Modelo
+    NOAA --> Mixto["Sistema mixto · Kp ampliado + viento NOAA"]
+    Mixto --> Directo
     Directo --> Resumen["Resumen · plantilla determinista + explicación de Groq"]
     Resumen --> Web
     II --> APIII["API histórica · sin pantalla propia"]
@@ -241,13 +242,13 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | API | Uso |
 | --- | --- |
 | `POST /api/pronostico` | Solicita, calcula y registra una emisión si las entradas son válidas. |
-| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local. |
+| `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local, más `frescura`: estado del servicio (`al_dia`, `en_ventana`, `retrasada` o `sin_datos`), bloque esperado, próxima emisión esperada, última emisión y última emisión automática. Cada emisión guarda su `origen` (`automatica` o `manual`). |
 | `GET /api/pronosticos/{id}/resumen` | Resumen en lenguaje natural (Groq con plantilla local de respaldo, con etiqueta de origen). |
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
-| `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los dos modelos. |
+| `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los modelos. `/health` incluye `ciclo_automatico` (activo, último intento, último estado, última emisión; en memoria, se reinicia con el servicio). Responde 200 también en `degradado`: mira `estado`, no solo el código HTTP. |
 
 ### Tests y CI
 
@@ -256,7 +257,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **161 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **171 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático y texto de frescura). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
@@ -285,7 +286,7 @@ pago. Es un despliegue académico, no un servicio con disponibilidad garantizada
 
 | Componente | Decisión y motivo |
 | --- | --- |
-| Servidor (`web.py`) | `KP_EMISION_AUTO=1` inicia una tarea de fondo al arrancar FastAPI. Espera al siguiente cierre de bloque UTC de tres horas y añade 90 s para dar margen a la publicación de GFZ. Llama a la misma función `emitir()` que `POST /api/pronostico`, con las mismas validaciones y registro. No necesita una pestaña abierta. Sin esa variable no arranca la tarea. |
+| Servidor (`web.py`) | `KP_EMISION_AUTO=1` inicia una tarea de fondo al arrancar FastAPI. Espera al siguiente cierre de bloque UTC de tres horas y añade 90 s para dar margen a la publicación de GFZ. Llama a la misma función `emitir()` que `POST /api/pronostico`, con las mismas validaciones y registro. No necesita una pestaña abierta. Es idempotente por bloque y versión: si ya existe una emisión automática para el bloque objetivo, no guarda otra (`ya_emitido`). Las emisiones manuales de la web no cuentan y se siguen guardando. Sin esa variable no arranca la tarea. |
 | Reintentos del servidor | Ante datos aún no disponibles o un fallo puntual, espera 2 min entre intentos, con un máximo de 5 reintentos (6 intentos en total). Después vuelve al siguiente cierre. Un fallo no detiene el ciclo. Si el proceso se reinicia, espera al siguiente cierre; no recupera emisiones omitidas. |
 | Navegador (`web_assets/monitor.js`) | Calcula al abrir la página y programa otra consulta 90 s después del siguiente cierre UTC. Si falla, reintenta cada 2 min hasta 5 veces y luego vuelve al ciclo normal. Al volver a una pestaña visible, comprueba si ya empezó el bloque mostrado y actualiza. Si hay una consulta en curso, una llamada automática se reprograma en lugar de cortar el ciclo. Los temporizadores del navegador pueden retrasarse en segundo plano; por eso la emisión sin pestaña depende del servidor. |
 | Un solo proceso | Uvicorn se ejecuta sin `--workers`: cada proceso lanzaría su propia tarea automática. No se despliega un trabajador separado. |
@@ -460,18 +461,25 @@ El error medio es menor que persistencia en los ocho años. La detección es
 **no concluyente, con ventaja pequeña e inestable**: pierde en 2024–2025.
 Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
 
-**Sistema mixto entregado, evaluación del artefacto del entorno anterior:** enero–octubre de 2026, 90 bloques de tormenta.
+**Sistema mixto servido, medido con los artefactos canónicos** (`modelo_tormentas` con corte 4,1 y `modelo_kp_ampliado` con corte 3,9, hashes de `manifiesto.json`, política: viento si la fila lo tiene completo, si no Kp ampliado). Se mide con `python scripts/evaluar_artefacto_servido.py`, que solo lee los artefactos y escribe `data/processed/evaluacion_servido.json`. Ajuste anterior a 2024, el corte se elige con 2024–2025 y **enero–octubre de 2026 es posterior al ajuste y a la validación**, así que es la medida fuera de muestra.
+
+| Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
+| --- | ---: | ---: | --- |
+| Ene–oct 2026, servido (2.432 bloques, 90 tormentas) | 0,728 | 0,427 | 35 / 39 / 55 |
+| Mismas filas, persistencia | 0,854 | 0,346 | 31 / 58 / 59 |
+| 2024–2025, servido (validación, elige el corte; 5.848 bloques, 253 tormentas) | 0,742 | 0,452 | 119 / 155 / 134 |
+| Mismas filas, persistencia | 0,860 | 0,466 | 118 / 135 / 135 |
+
+En 2024–2025 el F1 del servido no supera a la persistencia (0,452 frente a 0,466) y el corte se eligió en ese mismo periodo. Medido sobre 2019–oct 2026 (22.888 bloques, 528 tormentas) el servido da MAE 0,677 y F1 0,443, pero 2019–2023 es periodo de ajuste, por lo que esa fila no es una medida fuera de muestra y no se usa como evidencia.
+
+**Experimento retrospectivo con reajuste anual** (`comparar_modelos.py`, un modelo por año, no son los artefactos servidos):
 
 | Periodo y política | MAE | F1 | Aciertos / falsas alarmas / tormentas omitidas |
 | --- | ---: | ---: | --- |
 | 2019–oct 2026, sistema mixto | 0,706 | 0,381 | 235 / 472 / 293 |
 | Mismas filas, persistencia | 0,818 | 0,366 | 193 / 334 / 335 |
-| Ene–oct 2026, mixto (2.432 bloques, 90 tormentas) | 0,732 | 0,411 | 30 / 26 / 60 |
-| Mismas filas, persistencia | 0,854 | 0,346 | 31 / 58 / 59 |
 
-Aviso: estas cifras (MAE 0,732 frente a 0,854) son el resultado retrospectivo del artefacto medido en el entorno anterior (cortes 4,3/3,9). El artefacto canónico que sirve Render usa los cortes 4,1/3,9 y los hashes de `manifiesto.json`. No se ha recalculado esta tabla con él, y el modelo y la cifra publicada no se han cambiado.
-
-Bootstrap pareado por bloques de **7 días, 3.000 réplicas**, sistema mixto menos
+Bootstrap pareado por bloques de **7 días, 3.000 réplicas**, del experimento con reajuste anual (no de los artefactos servidos), sistema mixto menos
 persistencia: diferencia F1 agregada +0,0147, IC95% [−0,0177, +0,0474]; en 2026
 +0,0646, IC [−0,0137, +0,1206]. Incluyen cero. Diferencia MAE agregada −0,1119,
 IC [−0,1193, −0,1045]; en 2026 −0,1219, IC [−0,1456, −0,0992]. Son intervalos
