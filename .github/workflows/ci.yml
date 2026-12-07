@@ -27,7 +27,7 @@ jobs:
       - name: Ejecutar tests y comprobar cobertura
         run: >
           python -m pytest tests
-          -m "not datasets"
+          -m "not datasets and not groq_real"
           --cov=src.ventas_app
           --cov=src.pronostico_geomagnetico
           --cov-report=term-missing
