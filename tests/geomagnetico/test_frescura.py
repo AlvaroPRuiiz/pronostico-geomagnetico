@@ -65,3 +65,11 @@ def test_existe_emision_distingue_bloque_version_y_origen(tmp_path):
     assert not existe_emision(tmp_path, "v", T("2026-11-30T18:00Z"), "automatica")
     assert not existe_emision(tmp_path, "v", objetivo, "manual")
     assert not existe_emision(tmp_path / "vacia", "v", objetivo, "automatica")
+
+
+def test_existe_emision_ignora_auditorias_que_no_son_objeto(tmp_path):
+    from src.pronostico_geomagnetico.registros import existe_emision
+    (tmp_path / "directo").mkdir()
+    (tmp_path / "directo" / "lista.json").write_text("[1, 2]", encoding="utf-8")
+    (tmp_path / "directo" / "numero.json").write_text("3", encoding="utf-8")
+    assert not existe_emision(tmp_path, "v", T("2026-11-30T15:00Z"), "automatica")
