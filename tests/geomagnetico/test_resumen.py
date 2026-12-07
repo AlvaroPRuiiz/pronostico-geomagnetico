@@ -32,7 +32,8 @@ def test_resumen_descarta_cifras_inventadas():
 
 
 @pytest.mark.parametrize("texto", ["Kp 9 para las 12:00 UTC.", "El Kp previsto es 3,00.",
-                                   "Tormenta confirmada, no hay duda.", "Alerta confirmada.", "  "])
+                                   "Tormenta confirmada, no hay duda.", "Alerta confirmada.", "  ",
+                                   "Hay una tormenta en curso.", "Una tormenta es inminente."])
 def test_resumen_descarta_cifras_y_alertas_confirmadas(texto):
     falso = lambda p, q, **kw: AIResponse("groq", texto)  # noqa: E731
     assert Resumidor(falso).resumen(R)["origen"] == "plantilla_local"
@@ -88,3 +89,14 @@ def test_endpoint_resumen_no_cambia_el_kp(artefactos):  # noqa: F811
         assert r["origen"] == "plantilla_local"
         assert f"{emitido['kp_previsto']:.2f}".replace(".", ",") in r["texto"]
         assert cliente.get("/api/pronosticos/" + "0" * 32 + "/resumen").status_code == 404
+
+
+@pytest.mark.parametrize("kp,esperado", [(4.999, "4,99"), (3.999, "3,99"), (5.0, "5,00"), (1.634, "1,63"), (4.0, "4,00")])
+def test_kp_mostrado_no_cruza_el_umbral_que_no_cruza(kp, esperado):
+    from src.pronostico_geomagnetico.resumen import _num
+    assert _num(kp) == esperado
+
+
+def test_plantilla_no_contradice_el_umbral_cerca_de_kp_5():
+    texto = plantilla_local(dict(R, kp_previsto=4.999))
+    assert "4,99" in texto and "5,00" not in texto

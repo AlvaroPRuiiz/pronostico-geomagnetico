@@ -292,3 +292,14 @@ def test_limite_post_usa_x_forwarded_for(tmp_path, monkeypatch):
         assert cliente.post("/api/pronostico", headers=cabecera).status_code == 429
         # Una IP distinta (la del proxy interno, sin cabecera) no comparte el cubo.
         assert cliente.post("/api/pronostico").status_code != 429
+
+
+def test_seguimiento_ignora_registro_sin_emision(tmp_path):
+    import json
+
+    from src.pronostico_geomagnetico.registros import seguimiento
+    (tmp_path / "directo").mkdir()
+    (tmp_path / "directo" / "incompleto.json").write_text(json.dumps({
+        "modelo": {"version": "v"}, "objetivo_inicio": "2026-11-30T06:00:00+00:00"}), encoding="utf-8")
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
+    assert r["emisiones"] == 0

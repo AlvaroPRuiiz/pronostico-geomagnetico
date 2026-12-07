@@ -68,7 +68,7 @@ def verificar(directorio_artefactos: Path | None = None) -> int:
         if "corte_tormenta" in entrada and meta.get("corte_tormenta") != entrada["corte_tormenta"]:
             fallos.append(f"corte de {nombre} (lateral {meta.get('corte_tormenta')}, "
                           f"esperado {entrada['corte_tormenta']})")
-        if meta.get("sha256_modelo") and meta["sha256_modelo"] != entrada["sha256"]:
+        if meta.get("sha256_modelo") != entrada["sha256"]:
             fallos.append(f"sha256 del JSON lateral de {nombre}")
     if fallos:
         print("MANIFIESTO NO COINCIDE:", ", ".join(fallos))
