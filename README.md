@@ -257,7 +257,7 @@ node tests/js/auto_actualizacion.test.js
 python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
 ```
 
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **171 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las dos pruebas de JavaScript (refresco automático y texto de frescura). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **171 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasan las pruebas de JavaScript (refresco automático y texto de frescura). Las dependencias del modelo están fijadas en `requirements.txt` (desarrollo); para reproducir los hashes del manifiesto usa el entorno canónico completo de `requirements-lock.txt`. La cobertura de la batería offline es del 79 %.
 
 El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
 
