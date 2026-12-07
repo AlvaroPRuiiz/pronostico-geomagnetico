@@ -81,3 +81,17 @@ def test_predict_muestra_el_kp_aunque_falle_el_cliente_hf(monkeypatch, capsys):
     predict.main()
 
     assert "Kp predicho: 2.50" in capsys.readouterr().out
+
+
+def test_predict_informa_sin_traceback_si_falta_el_archivo_omni(monkeypatch, capsys, tmp_path):
+    from src.pronostico_geomagnetico import predict
+
+    monkeypatch.setattr("sys.argv", [
+        "predict", "--input", str(tmp_path / "no-existe.dat"), "--model", "m.joblib",
+        "--emision", "2024-01-01 03:00",
+    ])
+    with pytest.raises(SystemExit) as salida:
+        predict.main()
+    assert salida.value.code == 2
+    err = capsys.readouterr().err
+    assert "No existe el archivo" in err and "Traceback" not in err

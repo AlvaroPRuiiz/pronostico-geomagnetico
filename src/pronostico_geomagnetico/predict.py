@@ -13,7 +13,7 @@ from .loader import load_omni
 from .preprocessor import preprocess_omni
 from .validator import validate_omni
 from .ai_client import complete
-from .exceptions import AIClientError
+from .exceptions import AIClientError, OmniLoadError
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +34,12 @@ def main() -> None:
         parser.error("--emision debe indicar el inicio de un bloque de 3 horas UTC.")
 
     logger.info("Leyendo datos OMNI de %s", args.input)
-    datos = load_omni(args.input)
-    validate_omni(datos)
-    datos_limpios = preprocess_omni(datos)
+    try:
+        datos = load_omni(args.input)
+        validate_omni(datos)
+        datos_limpios = preprocess_omni(datos)
+    except OmniLoadError as error:
+        parser.error(str(error))
    
     try:
         kp_predicho = predecir_kp(datos_limpios, emision, args.model)
