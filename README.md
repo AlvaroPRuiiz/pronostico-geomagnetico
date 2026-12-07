@@ -55,6 +55,18 @@ Las escalas de radiación solar S y apagones de radio R son diferentes; no se
 deducen de este Kp. La aplicación es una estimación académica, no una alerta
 operativa ni una recomendación para maniobrar satélites o redes eléctricas.
 
+### Usuario, decisión y coste de equivocarse
+
+**Usuario.** Un operador de comunicaciones HF, navegación por satélite (GNSS) u operaciones espaciales que quiere saber con antelación si el próximo bloque de tres horas UTC entra en zona de riesgo.
+
+**Decisión.** Vigilar o no el siguiente bloque. La web muestra el Kp previsto y, desde Kp 4, una zona de riesgo con un rango fijo. El monitor no emite alertas ni da órdenes: la decisión es del usuario.
+
+**Coste de cada error.** Omitir una tormenta (Kp ≥ 5) significa llegar sin preparación a un bloque con efectos posibles (ver tabla anterior). Una falsa alarma significa vigilar sin necesidad. Para quien opera estos servicios, lo primero suele costar más que lo segundo. Este proyecto no mide esos costes con datos reales: no sustituye a un análisis de coste del operador.
+
+**Lo que hace hoy el sistema en esa balanza.** En enero-octubre 2026 (2.432 bloques, 90 tormentas), el sistema servido acertó 35 tormentas, dio 39 falsas alarmas y omitió 55 (cifras de la tabla de [Resultados y límites de la medida](#resultados-y-límites-de-la-medida)). Omite más de la mitad de las tormentas, por eso se presenta como apoyo a la vigilancia y no como detector fiable.
+
+**Metas medibles del proyecto.** (1) Error medio (MAE) menor que el de persistencia: 0,728 frente a 0,854 en ese periodo. (2) Emitir tras cada cierre de bloque sin intervención y mostrar su cobertura en la sección Seguimiento. (3) Que cada previsión pueda compararse con el Kp observado cuando GFZ lo publica. No se fija una meta de recall: la detección frente a persistencia es no concluyente.
+
 ## Proyecto I: carga y calidad de datos
 
 Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
@@ -184,28 +196,83 @@ Probado por Codex local en el equipo de Alvaro el 7 de diciembre de 2026: compil
 
 ### Arquitectura
 
-La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente resume el flujo de datos.
+La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente es el mismo en README, ARQUITECTURA, la presentación y el PDF: fuentes, ingesta, capas Bronze, Silver y Gold (etiquetas conceptuales, no una medallion completa), motor de decisión, servicio, frecuencias y vista de negocio.
 
 ```mermaid
-flowchart LR
-    Arch["Archivo GFZ WDC · nowcast y definitivo"] --> Lote["Evaluación CLI · valida tercios y bloques UTC"]
-    Lote --> Modelo["Boosting GFZ · ajuste por fechas"]
-    Lote --> Resultados["JSON de métricas y CSV por periodo"]
-    Tiempo["API GFZ · Kp de observatorios"] --> Filtro["Bloques cerrados, recepción y calidad"]
-    Filtro --> Modelo
-    Modelo --> Directo["FastAPI · emisión y registro local"]
-    Tiempo --> Obs["Observación tras cierre · provisional o definitiva"]
-    Obs --> Directo
-    NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
-    NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
-    NOAA --> Mixto["Sistema mixto · Kp ampliado + viento NOAA"]
-    Mixto --> Directo
-    Directo --> Resumen["Resumen · plantilla determinista + explicación de Groq"]
-    Resumen --> Web
-    II --> APIII["API histórica · sin pantalla propia"]
-    Directo --> Web["Monitor Kp · directo, observado y evaluación"]
-    Resultados --> Web
-    Datos --> Web
+flowchart TB
+    subgraph FUENTES[1 · Fuentes]
+        GFZ[GFZ Potsdam<br/>Kp: archivo WDC y API]
+        NOAA[NOAA SWPC<br/>viento solar en L1]
+        OMNI[NASA OMNI2<br/>archivos anuales]
+    end
+    subgraph INGESTA[2 · Ingesta]
+        DL[download_data.py<br/>entrenar_artefactos_mixtos.py<br/>evaluacion.py<br/>lote]
+        LIVE[fuentes.py<br/>sondeo en cada emisión]
+    end
+    RAW[(Bronze · raw<br/>data/raw + manifiesto.json en la raíz<br/>sha256 de 54 archivos de datos y 2 artefactos,<br/>verificado al terminar el entrenamiento mixto)]
+    DQ{Validación<br/>y calidad}
+    FALL[Sin cuarentena independiente<br/>descarte de entradas inválidas y abstención con motivo<br/>bloques abiertos, duplicados, satélites ambiguos,<br/>medidas futuras, viento incompleto]
+    subgraph TRANSF[Silver · Transformación]
+        FEAT[preprocessor, features, operativo, tormentas<br/>medias de viento de 3 h, retardos de Kp de bloques cerrados<br/>y calendario del bloque objetivo]
+    end
+    subgraph MODELO[Modelo y evaluación · lote]
+        TRAIN[train.py, evaluacion.py,<br/>entrenar_artefactos_mixtos.py<br/>evaluar_artefacto_servido.py, solo evalúa<br/>corte del mixto elegido en 2024-2025]
+        ART[(Gold · 4 artefactos .joblib<br/>mixto con viento y respaldo sin viento, con hash;<br/>modelo de clase GFZ e histórico OMNI2 del Proyecto II)]
+    end
+    subgraph MOTOR[Motor de decisión · sondeo]
+        EMIT[operativo.py<br/>operativo_tormentas.py<br/>Kp del siguiente bloque<br/>y aviso experimental de tormenta]
+    end
+    subgraph SERV[Servicio · FastAPI en Render Free]
+        API[web.py<br/>API REST]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera)]
+        GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
+    end
+    DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
+    USER([Usuario<br/>consulta el monitor y decide por su cuenta<br/>si vigila una posible tormenta])
+    GFZ -- cada intento de emisión y consulta de observación --> LIVE
+    NOAA -- cada intento del sistema mixto y diagnóstico bajo demanda --> LIVE
+    GFZ -- lote, preparación o build --> DL
+    OMNI -- lote, preparación o build --> DL
+    DL --> RAW --> DQ
+    LIVE --> DQ
+    DQ -- OK --> FEAT
+    DQ -. KO .-> FALL
+    FALL -. respaldo sin viento o abstención .-> EMIT
+    FEAT -- datos históricos --> TRAIN --> ART
+    ART -- carga los 3 operativos --> EMIT
+    FEAT -- entradas en vivo --> EMIT
+    EMIT -- resultado o abstención --> API
+    EMIT -- solo emisiones válidas --> AUD
+    AUD --> API
+    API -- observación incorporada --> AUD
+    TRAIN -- informes de evaluación JSON y CSV --> API
+    API -- consultas de viento y Kp observado --> LIVE
+    API -- resumen por id --> GROQ
+    GROQ -- texto --> API
+    API -- JSON --> DASH -- información para decidir si vigilar --> USER
+    DASH -- botón Incorporar Kp observado --> API
+    DASH -- consulta al abrir, periódica, /health cada 5 min, y por botón --> API
+    AUTO[Emisión automática asyncio, KP_EMISION_AUTO=1<br/>90 s tras cada cierre UTC de 3 h<br/>espera de 2 min entre intentos, hasta 6<br/>idempotente por bloque y versión] -.-> EMIT
+    PING[UptimeRobot 5 min y cron-job.org 10 min<br/>pings a /health que reducen<br/>la suspensión por inactividad] -.-> API
+    CI[GitHub Actions<br/>pytest y pruebas JS, cobertura mínima 60 %<br/>comprueba el código, no despliega] -.-> API
+    REND[Despliegue manual en Render<br/>desde main] -.-> API
+    MON[Monitorización<br/>logging, /health con ciclo automático,<br/>seguimiento con frescura y cobertura] -.-> DQ
+    MON -.-> EMIT
+    MON -.-> API
+    classDef src fill:#FFFFFF,stroke:#3B5B8C,stroke-width:2px,color:#1B2A41
+    classDef proc fill:#FFF4D6,stroke:#B7791F,color:#1B2A41
+    classDef store fill:#E3F0FF,stroke:#3B5B8C,color:#1B2A41
+    classDef qual fill:#FFE8D6,stroke:#C05621,color:#1B2A41
+    classDef logic fill:#FDE2E4,stroke:#B83280,color:#1B2A41
+    classDef use fill:#EADCF8,stroke:#6B46C1,color:#1B2A41
+    classDef ctl fill:#E6F4EA,stroke:#2F855A,color:#1B2A41,stroke-dasharray:4 3
+    class GFZ,NOAA,OMNI src
+    class DL,LIVE,FEAT,TRAIN proc
+    class RAW,ART,AUD store
+    class DQ,FALL qual
+    class EMIT,GROQ,API logic
+    class DASH,USER use
+    class AUTO,PING,CI,REND,MON ctl
 ```
 
 Los botones consumen la API real, servida por la misma aplicación. Uvicorn registra accesos, fallos de proveedor y emisiones. El único mock generativo aparece etiquetado en el histórico. El cálculo numérico lo hace sklearn.

@@ -21,42 +21,91 @@ KPIs con los que se mide el sistema (todos salen del propio repositorio):
 ## 2. Flujo de datos
 
 ```mermaid
-flowchart LR
-    subgraph Fuentes
-      GFZ["GFZ: archivo WDC y API Kp"]
-      OMNI["NASA OMNI2: archivos anuales"]
-      NOAA["NOAA SWPC: viento solar en L1"]
+flowchart TB
+    subgraph FUENTES[1 · Fuentes]
+        GFZ[GFZ Potsdam<br/>Kp: archivo WDC y API]
+        NOAA[NOAA SWPC<br/>viento solar en L1]
+        OMNI[NASA OMNI2<br/>archivos anuales]
     end
-    GFZ -->|"descarga"| Raw["data/raw: copia fiel, hash en manifiesto.json"]
-    OMNI -->|"descarga"| Raw
-    Carga["Lectura y validación"]
-    Raw -->|"lectura y validación"| Carga
-    Carga -.->|"descartado en entrenamiento"| Desc["Filas descartadas"]
-    Carga -->|"válido"| Feat["Variables: retardos Kp, viento, calendario"]
-    Feat --> Entr["Entrenamiento y evaluación temporal"]
-    Entr --> Art["data/processed: modelos Joblib con sha256, métricas JSON y CSV"]
-    GFZ --> Vivo["Bloques cerrados en vivo"]
-    NOAA --> Vivo
-    Vivo --> Inf["Inferencia: sistema mixto o respaldo solo Kp"]
-    Art --> Inf
-    Inf --> Reg["Registro de emisiones y observaciones: JSON atómicos"]
-    Inf -.->|"sin_pronostico, con motivo"| Rech["Respuesta sin pronóstico y motivo"]
-    Reg --> Seg["Seguimiento: modelo frente a persistencia"]
-    Art --> API["API FastAPI"]
-    Reg --> API
-    Seg --> API
-    API --> Web["Web Monitor Kp: directo, observado y evaluación"]
-    Reg -.->|"evidencia para decidir reentrenar, a mano"| Entr
-    Web --> Usuario["Operador de comunicaciones, GNSS o espacio"]
+    subgraph INGESTA[2 · Ingesta]
+        DL[download_data.py<br/>entrenar_artefactos_mixtos.py<br/>evaluacion.py<br/>lote]
+        LIVE[fuentes.py<br/>sondeo en cada emisión]
+    end
+    RAW[(Bronze · raw<br/>data/raw + manifiesto.json en la raíz<br/>sha256 de 54 archivos de datos y 2 artefactos,<br/>verificado al terminar el entrenamiento mixto)]
+    DQ{Validación<br/>y calidad}
+    FALL[Sin cuarentena independiente<br/>descarte de entradas inválidas y abstención con motivo<br/>bloques abiertos, duplicados, satélites ambiguos,<br/>medidas futuras, viento incompleto]
+    subgraph TRANSF[Silver · Transformación]
+        FEAT[preprocessor, features, operativo, tormentas<br/>medias de viento de 3 h, retardos de Kp de bloques cerrados<br/>y calendario del bloque objetivo]
+    end
+    subgraph MODELO[Modelo y evaluación · lote]
+        TRAIN[train.py, evaluacion.py,<br/>entrenar_artefactos_mixtos.py<br/>evaluar_artefacto_servido.py, solo evalúa<br/>corte del mixto elegido en 2024-2025]
+        ART[(Gold · 4 artefactos .joblib<br/>mixto con viento y respaldo sin viento, con hash;<br/>modelo de clase GFZ e histórico OMNI2 del Proyecto II)]
+    end
+    subgraph MOTOR[Motor de decisión · sondeo]
+        EMIT[operativo.py<br/>operativo_tormentas.py<br/>Kp del siguiente bloque<br/>y aviso experimental de tormenta]
+    end
+    subgraph SERV[Servicio · FastAPI en Render Free]
+        API[web.py<br/>API REST]
+        AUD[(Gold · registros.py<br/>auditoría local, efímera)]
+        GROQ[resumen.py + Groq<br/>endpoint aparte: solo redacta;<br/>plantilla local de respaldo]
+    end
+    DASH[Monitor Kp web.html y monitor.js<br/>directo, observado,<br/>seguimiento y evaluación]
+    USER([Usuario<br/>consulta el monitor y decide por su cuenta<br/>si vigila una posible tormenta])
+    GFZ -- cada intento de emisión y consulta de observación --> LIVE
+    NOAA -- cada intento del sistema mixto y diagnóstico bajo demanda --> LIVE
+    GFZ -- lote, preparación o build --> DL
+    OMNI -- lote, preparación o build --> DL
+    DL --> RAW --> DQ
+    LIVE --> DQ
+    DQ -- OK --> FEAT
+    DQ -. KO .-> FALL
+    FALL -. respaldo sin viento o abstención .-> EMIT
+    FEAT -- datos históricos --> TRAIN --> ART
+    ART -- carga los 3 operativos --> EMIT
+    FEAT -- entradas en vivo --> EMIT
+    EMIT -- resultado o abstención --> API
+    EMIT -- solo emisiones válidas --> AUD
+    AUD --> API
+    API -- observación incorporada --> AUD
+    TRAIN -- informes de evaluación JSON y CSV --> API
+    API -- consultas de viento y Kp observado --> LIVE
+    API -- resumen por id --> GROQ
+    GROQ -- texto --> API
+    API -- JSON --> DASH -- información para decidir si vigilar --> USER
+    DASH -- botón Incorporar Kp observado --> API
+    DASH -- consulta al abrir, periódica, /health cada 5 min, y por botón --> API
+    AUTO[Emisión automática asyncio, KP_EMISION_AUTO=1<br/>90 s tras cada cierre UTC de 3 h<br/>espera de 2 min entre intentos, hasta 6<br/>idempotente por bloque y versión] -.-> EMIT
+    PING[UptimeRobot 5 min y cron-job.org 10 min<br/>pings a /health que reducen<br/>la suspensión por inactividad] -.-> API
+    CI[GitHub Actions<br/>pytest y pruebas JS, cobertura mínima 60 %<br/>comprueba el código, no despliega] -.-> API
+    REND[Despliegue manual en Render<br/>desde main] -.-> API
+    MON[Monitorización<br/>logging, /health con ciclo automático,<br/>seguimiento con frescura y cobertura] -.-> DQ
+    MON -.-> EMIT
+    MON -.-> API
+    classDef src fill:#FFFFFF,stroke:#3B5B8C,stroke-width:2px,color:#1B2A41
+    classDef proc fill:#FFF4D6,stroke:#B7791F,color:#1B2A41
+    classDef store fill:#E3F0FF,stroke:#3B5B8C,color:#1B2A41
+    classDef qual fill:#FFE8D6,stroke:#C05621,color:#1B2A41
+    classDef logic fill:#FDE2E4,stroke:#B83280,color:#1B2A41
+    classDef use fill:#EADCF8,stroke:#6B46C1,color:#1B2A41
+    classDef ctl fill:#E6F4EA,stroke:#2F855A,color:#1B2A41,stroke-dasharray:4 3
+    class GFZ,NOAA,OMNI src
+    class DL,LIVE,FEAT,TRAIN proc
+    class RAW,ART,AUD store
+    class DQ,FALL qual
+    class EMIT,GROQ,API logic
+    class DASH,USER use
+    class AUTO,PING,CI,REND,MON ctl
 ```
+
+Es el mismo diagrama que el del README y el de la presentación. Las etiquetas Bronze, Silver y Gold son conceptuales: la tabla siguiente dice qué carpeta corresponde a cada una.
 
 Zonas de datos. Son carpetas con una función y una política distintas, no una arquitectura medallion completa: no hay almacenamiento duradero externo ni reproceso automático del histórico. Lo que sí permite la reproducción es que el raw se puede volver a descargar y se verifica por hash; si la fuente cambió, el manifiesto delata la diferencia, aunque no restaura el archivo anterior.
 
 | Zona | Contenido | Dónde | Política |
 | --- | --- | --- | --- |
-| Raw | Archivos GFZ y OMNI tal como se descargan | `data/raw/` | Se vuelven a descargar en cada entrenamiento o build; `manifiesto.json` guarda el sha256 de las 54 fuentes y `scripts/manifiesto.py verificar` falla si alguna difiere. Si la fuente original cambia, se detecta la diferencia, pero no se recupera el archivo anterior. |
-| Procesada | Variables, modelos, métricas y evaluación | `data/processed/` | Se regenera con `train.py`, `evaluacion.py` y `scripts/entrenar_artefactos_mixtos.py` (sistema mixto y respaldo). El mixto y su respaldo llevan su sha256 en metadatos y un hash distinto invalida el artefacto antes de deserializarlo; el histórico y el de clase se validan por tipo y entradas al cargar, y su sha256 queda registrado. |
-| Servicio | Una emisión por archivo JSON y una o varias revisiones de observación por bloque | `data/processed/predicciones/` | Escritura atómica (archivo temporal y reemplazo), retención de 90 días por defecto (`KP_RETENCION_DIAS`), poda al escribir. En Render Free el disco es efímero: el registro se pierde al reiniciar (ver sección 6). |
+| Raw (Bronze) | Archivos GFZ y OMNI tal como se descargan | `data/raw/` | Se vuelven a descargar en cada entrenamiento o build; `manifiesto.json` guarda el sha256 de las 54 fuentes y `scripts/manifiesto.py verificar` falla si alguna difiere. Si la fuente original cambia, se detecta la diferencia, pero no se recupera el archivo anterior. |
+| Procesada (Silver y Gold) | Variables (Silver), modelos, métricas y evaluación | `data/processed/` | Se regenera con `train.py`, `evaluacion.py` y `scripts/entrenar_artefactos_mixtos.py` (sistema mixto y respaldo). El mixto y su respaldo llevan su sha256 en metadatos y un hash distinto invalida el artefacto antes de deserializarlo; el histórico y el de clase se validan por tipo y entradas al cargar, y su sha256 queda registrado. |
+| Servicio (Gold) | Una emisión por archivo JSON y una o varias revisiones de observación por bloque | `data/processed/predicciones/` | Escritura atómica (archivo temporal y reemplazo), retención de 90 días por defecto (`KP_RETENCION_DIAS`), poda al escribir. En Render Free el disco es efímero: el registro se pierde al reiniciar (ver sección 6). |
 
 En el lote el enfoque es ELT: los datos se guardan primero tal cual y se transforman después, de modo que los modelos y la evaluación se pueden regenerar desde el raw.
 
