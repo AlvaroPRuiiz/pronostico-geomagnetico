@@ -327,6 +327,7 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | `GET /api/pronosticos/{id}/resumen` | Resumen en lenguaje natural (Groq con plantilla local de respaldo, con etiqueta de origen). |
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
+| `GET /api/kp-observado` | Serie de Kp observado de GFZ: `?desde=AAAA-MM-DD&dias=1..31` (7 por defecto); la usa el panel Observado. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los modelos. `/health` incluye `ciclo_automatico` (activo, último intento, último estado, última emisión; en memoria, se reinicia con el servicio). Responde 200 también en `degradado`: mira `estado`, no solo el código HTTP. |
