@@ -11,6 +11,7 @@ El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento sol
 **Monitor Kp** pronostica el índice geomagnético Kp del próximo bloque de tres horas UTC y lo muestra en una web con datos reales.
 
 - **Aplicación en producción:** [pronostico-geomagnetico.onrender.com](https://pronostico-geomagnetico.onrender.com) ([salud](https://pronostico-geomagnetico.onrender.com/health)).
+- **Versión entregada y evidencia:** rama `main`; su ejecución de [CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) corre en cada push y pull request. La instancia en producción publica la versión y los hashes de los modelos que sirve en [`/api/modelos`](https://pronostico-geomagnetico.onrender.com/api/modelos), que coinciden con `manifiesto.json`. No se escribe aquí el SHA del último commit porque cambiaría al guardarlo.
 - **Arranque local:** [Arranque local](#arranque-local) (descargar datos, `train`, `uvicorn`).
 - **Flujo:** datos GFZ y NASA OMNI → validación y variables → modelo sklearn → API FastAPI → web de monitorización → Render.
 
@@ -465,6 +466,8 @@ Subestima la magnitud en tormentas. No es un detector fiable de tormentas.
 | Mismas filas, persistencia | 0,818 | 0,366 | 193 / 334 / 335 |
 | Ene–oct 2026, mixto (2.432 bloques, 90 tormentas) | 0,732 | 0,411 | 30 / 26 / 60 |
 | Mismas filas, persistencia | 0,854 | 0,346 | 31 / 58 / 59 |
+
+Aviso: estas cifras (MAE 0,732 frente a 0,854) son el resultado retrospectivo del artefacto medido en el entorno anterior (cortes 4,3/3,9). El artefacto canónico que sirve Render usa los cortes 4,1/3,9 y los hashes de `manifiesto.json`. No se ha recalculado esta tabla con él, y el modelo y la cifra publicada no se han cambiado.
 
 Bootstrap pareado por bloques de **7 días, 3.000 réplicas**, sistema mixto menos
 persistencia: diferencia F1 agregada +0,0147, IC95% [−0,0177, +0,0474]; en 2026
