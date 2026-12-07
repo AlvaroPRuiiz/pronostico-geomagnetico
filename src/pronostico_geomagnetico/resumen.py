@@ -7,6 +7,7 @@ plantilla local determinista y se indica el origen. Con Groq, el encabezado (Kp,
 es siempre la plantilla determinista y Groq solo añade una explicación sin cifras."""
 
 import logging
+import math
 import re
 import threading
 
@@ -20,7 +21,13 @@ TIMEOUT_EN_VIVO_S = 8
 
 
 def _num(valor) -> str:
-    return f"{valor:.2f}".replace(".", ",")
+    """Dos decimales; cerca de un umbral (4 o 5) no se redondea hacia arriba para que el
+    número mostrado no contradiga la clasificación, que usa el valor sin redondear."""
+    texto = f"{valor:.2f}"
+    for umbral in (4, 5):
+        if valor < umbral <= float(texto):
+            texto = f"{math.floor(valor * 100) / 100:.2f}"
+    return texto.replace(".", ",")
 
 
 def contexto(r: dict) -> dict:
@@ -64,6 +71,10 @@ def construir_prompt(r: dict) -> str:
     )
 
 
+AFIRMACIONES_DE_TORMENTA = ("en curso", "está ocurriendo", "esta ocurriendo", "inminente",
+                            "se ha producido", "ha comenzado", "tormenta severa")
+
+
 def _numeros(texto: str) -> set[str]:
     return {n.replace(".", ",") for n in re.findall(r"\d+(?:[.,]\d+)?", texto)}
 
@@ -74,6 +85,8 @@ def texto_fiel(texto: str, r: dict) -> bool:
     una alerta o tormenta confirmada. Es una comprobación parcial, no una garantía factual."""
     minusculas = texto.lower()
     if _numeros(texto) or "confirmad" in minusculas:
+        return False
+    if any(frase in minusculas for frase in AFIRMACIONES_DE_TORMENTA):
         return False
     return bool(texto.strip())
 
