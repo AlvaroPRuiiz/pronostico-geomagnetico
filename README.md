@@ -6,7 +6,24 @@
 
 El producto entregado es **Monitor Kp**, con el sistema mixto de Kp y viento solar y respaldo de Kp ampliado cuando falta viento. El modelo de clase se conserva como referencia accesible por API.
 
-Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
+## Resumen de 2 minutos (Proyecto III)
+
+**Monitor Kp** pronostica el índice geomagnético Kp del próximo bloque de tres horas UTC y lo muestra en una web con datos reales.
+
+- **Aplicación en producción:** [pronostico-geomagnetico.onrender.com](https://pronostico-geomagnetico.onrender.com) ([salud](https://pronostico-geomagnetico.onrender.com/health)).
+- **Arranque local:** [Arranque local](#arranque-local) (descargar datos, `train`, `uvicorn`).
+- **Flujo:** datos GFZ y NASA OMNI → validación y variables → modelo sklearn → API FastAPI → web de monitorización → Render.
+
+| Requisito del enunciado | Dónde está |
+| --- | --- |
+| Arquitectura modular y README | `src/pronostico_geomagnetico/` y este documento |
+| Datos reales | [Datos](#datos) y [Contrato temporal y fuentes](#contrato-temporal-y-fuentes) |
+| Modelo sklearn e IA (resumen en vivo con Groq, plantilla local si falla) | [Proyecto II](#proyecto-ii-pronóstico-geomagnético), `ai_client.py` y `resumen.py` |
+| Declaración de uso de IA | [AI_USAGE.md](AI_USAGE.md) |
+| Tests y CI | [Tests y CI](#tests-y-ci) |
+| Web y API sobre el backend real | [Arquitectura](#arquitectura) y [Verificación y evidencia](#verificación-y-evidencia) |
+| Despliegue | [Operación y despliegue](#operación-y-despliegue) |
+| Entrenar, inferir y arrancar | [Arranque local](#arranque-local) |
 
 ## Por qué vigilar el Kp
 
@@ -39,13 +56,15 @@ operativa ni una recomendación para maniobrar satélites o redes eléctricas.
 
 ## Proyecto I: carga y calidad de datos
 
+Este proyecto reúne el pipeline de ventas del curso y otro con datos de NASA OMNI. En ambos cargo y valido los datos, calculo métricas y guardo los resultados desde la terminal. Elegí OMNI por mi interés en una futura predicción de Kp; aquí trabajo con la calidad de los datos.
+
 ### Organización
 
 El código está en `src/ventas_app/` y `src/pronostico_geomagnetico/`, y sus pruebas en `tests/ventas/` y `tests/geomagnetico/`. Los datasets se descargan en `data/` (excluida de Git) y los notebooks en `notebooks/`.
 
 En ventas utilizo `SalesRepository` y `CsvSalesRepository`, siguiendo el ejemplo de clase. Los principios SOLID aplicados están explicados en [DESIGN.md](src/ventas_app/DESIGN.md).
 
-## Ejecución
+### Ejecución
 
 Desde la raíz del repositorio, con Python 3.12:
 
@@ -60,28 +79,14 @@ Ventas genera el CSV limpio, `calidad_datos.json` con recuentos e importe total 
 
 OMNI genera un JSON con total de filas, filas completas e incompletas y porcentaje de completas, considerando Bz, densidad de protones, velocidad del viento solar y Kp. Para abrir los notebooks hace falta Jupyter.
 
-## Validación
+### Validación
 
 - **Ventas:** unidades y precio numéricos y mayores que cero. Se separan las filas inválidas y se calcula el importe de las válidas. El CSV del curso tiene **140 válidas y 10 inválidas**.
 - **OMNI:** 55 columnas, fecha y hora válidas, años bisiestos y ausencia de instantes duplicados. Los códigos de datos ausentes se convierten a `NaN` en las cuatro variables seleccionadas.
 
 Ambas aplicaciones utilizan excepciones propias para los errores de carga y validación.
 
-## Tests y CI
-
-```bash
-node tests/js/auto_actualizacion.test.js
-python -m pytest tests -m "not datasets" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
-```
-
-Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red; la descarga inicial sí la necesita. La orden offline de CI pasa **116 pruebas de Python** en local con Python 3.12 y excluye las tres marcadas como `datasets`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 72,79 %.
-
-El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
-
-[Ver Actions](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) ·
-![CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions/workflows/ci.yml/badge.svg)
-
-## Datos
+### Datos
 
 Ventas procede de `3_automatizacion_e_ia/Datos/ventas.csv` del repositorio del curso.
 
@@ -124,9 +129,13 @@ para disponer de su Kp. La evaluación es retrospectiva sobre OMNI.
 
 Scikit-learn calcula el Kp. El cliente de IA recibe el resultado y el
 intervalo para redactar un resumen. El modo `mock`, usado en los tests,
-devuelve la instrucción recibida sin llamar a la API. El modo `hf` está
-preparado para Hugging Face Inference Providers con `openai/gpt-oss-20b`;
-la llamada real no se ha probado.
+devuelve la instrucción recibida sin llamar a la API. El modo `hf` usa Hugging Face Inference Providers con `openai/gpt-oss-20b`, pero con un token gratuito devolvió `402 Payment Required`. El modo `groq` usa la capa gratuita de Groq y sí se probó con una llamada real (detalle en el párrafo siguiente).
+
+El cliente (`ai_client.py`) llama al proveedor con timeout de 30 s y hasta 3 intentos con espera creciente, y solo reintenta fallos transitorios (red, tiempo agotado, HTTP 408, 429 y 5xx); un 401 o 402 falla a la primera. Los errores y los logs nombran al proveedor real (Hugging Face o Groq). Rechaza respuestas vacías o de solo espacios. Si falla, lanza `AIClientError`.
+
+**Resumen en vivo (Groq).** La web pide `GET /api/pronosticos/{id}/resumen` tras mostrar el pronóstico. `resumen.py` pasa a Groq un contexto cerrado (Kp previsto, bloque UTC, modelo, modo sin viento, umbrales 4 y 5) con un presupuesto de 8 s y una sola llamada, sin reintento; el Kp lo calcula siempre scikit-learn. El encabezado (Kp, bloque, riesgo) es una plantilla determinista y Groq solo añade una explicación sin cifras; si su texto trae cifras o afirma una alerta confirmada, si Groq falla, tarda o falta `GROQ_API_KEY`, la web muestra una plantilla local determinista y lo indica. Hay una generación por pronóstico y bloque (caché), no por visitante. La web lo etiqueta como «generado con IA: Groq» o «texto de plantilla local, sin IA». Los tests usan un cliente simulado y no llaman a la red. `predict.py` registra el error y muestra el Kp igualmente, porque el valor lo calcula sklearn. El modelo se cambia con `HF_MODEL` (ver `.env.example`) y el nivel de registro con `LOG_LEVEL`. Los mensajes de estado y los errores van por `logging`; `print` queda solo para el resultado que la CLI muestra al usuario (el Kp de `predict.py` y el resumen de `evaluacion.py`). Los tests usan un cliente simulado. Proveedor `groq` (`--provider groq`): usa la capa gratuita de Groq con `GROQ_API_KEY` y el modelo de `GROQ_MODEL` (por defecto `openai/gpt-oss-120b`), ambos en `.env`. Llamada real: el 4 de diciembre de 2026 respondió con ese modelo. Hugging Face (`openai/gpt-oss-20b`) devolvió `402 Payment Required` en la misma fecha con un token gratuito, por eso la llamada real se hizo con Groq. `pytest -m groq_real` repite la llamada y se salta si no hay `GROQ_API_KEY`.
+
+`train.py` es el único que escribe artefactos: guarda el Joblib y, tras entrenar con 2000–2023, evalúa en 2024–2025 frente a la persistencia y escribe `data/processed/metricas_entrenamiento.json`. `predict.py` solo lee el modelo. Ese JSON describe el modelo del Proyecto II; no sustituye a la evaluación operativa de Monitor Kp.
 
 El cliente utiliza la tarea `chat_completion`. En GitHub Actions se ejecuta con el proveedor `mock`, sin credenciales ni llamadas externas.
 
@@ -146,14 +155,19 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe scripts/download_data.py --omni-years 2000 2025
 $env:OMP_NUM_THREADS = '2'
+.\.venv\Scripts\python.exe scripts/entrenar_artefactos_mixtos.py
 .\.venv\Scripts\python.exe -m src.pronostico_geomagnetico.train
 .\.venv\Scripts\python.exe -m src.pronostico_geomagnetico.evaluacion --descargar
 .\.venv\Scripts\python.exe -m uvicorn src.pronostico_geomagnetico.web:crear_app --factory --host 127.0.0.1 --port 8013
 ```
 
-En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. El servidor carga ambos Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. El arranque anterior sirve para desarrollo local; el despliegue gratuito se describe en [Operación y despliegue](#operación-y-despliegue).
+Si GFZ actualiza el fichero definitivo de Kp de 2026 después de la fecha de `manifiesto.json`, el paso `entrenar_artefactos_mixtos.py` termina con `BUILD FALLIDO` porque los hashes ya no coinciden. Para reproducir sin esa comprobación, solo en experimentos, añade `--sin-verificar`; el artefacto entregado es el del manifiesto.
+
+En Linux y macOS usa `.venv/bin/python` y `export OMP_NUM_THREADS=2`. Abre [Monitor Kp](http://127.0.0.1:8013), [API](http://127.0.0.1:8013/docs) o [salud](http://127.0.0.1:8013/health). Las rutas son configurables en `.env` a partir de `.env.example`. La instalación, las descargas y el entrenamiento se hacen explícitamente desde la CLI. `entrenar_artefactos_mixtos.py` descarga sus propios datos (unos 75 MB) y entrena el sistema mixto con viento y su respaldo, el modelo que sirve la web por defecto; sin ese paso la emisión mixta se abstiene. `train` genera el histórico OMNI2 y `evaluacion` el modelo de clase y el informe. El servidor carga los cuatro Joblib al arrancar. Usa artefactos generados localmente y de confianza. Los datos, modelos, informes y registros quedan en `data/`, fuera de Git. El arranque anterior sirve para desarrollo local; el despliegue gratuito se describe en [Operación y despliegue](#operación-y-despliegue).
 
 ### Arquitectura
+
+La vista completa por flujos (datos, control y negocio), el modelo de datos del registro, la separación batch y streaming y lo que no está implementado están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). El diagrama siguiente resume el flujo de datos.
 
 ```mermaid
 flowchart LR
@@ -167,6 +181,9 @@ flowchart LR
     Obs --> Directo
     NASA["NASA OMNI2 · archivos anuales"] --> II["Proyecto II · medias de viento e inferencia histórica"]
     NOAA["NOAA SWPC · viento en L1"] --> Datos["Contexto y diagnóstico de cobertura"]
+    NOAA --> Modelo
+    Directo --> Resumen["Resumen · plantilla determinista + explicación de Groq"]
+    Resumen --> Web
     II --> APIII["API histórica · sin pantalla propia"]
     Directo --> Web["Monitor Kp · directo, observado y evaluación"]
     Resultados --> Web
@@ -177,7 +194,7 @@ Los botones consumen la API real, servida por la misma aplicación. Uvicorn regi
 
 ### Contrato temporal y fuentes
 
-Sea **B** el inicio del siguiente múltiplo de tres horas UTC estrictamente posterior al comienzo de la consulta. El objetivo es `[B, B+3 h)`. Las tres entradas son los Kp de los bloques que empiezan a **B−6 h, B−9 h y B−12 h**, en ese orden. La ventana agregada de entrada es `[B−12 h, B−3 h)`. El bloque `[B−3 h, B)` sigue abierto durante la consulta y queda excluido. Por ejemplo, para el objetivo 21:00–00:00 UTC, se usan los bloques 15:00–18:00, 12:00–15:00 y 09:00–12:00 UTC.
+Sea **B** el inicio del siguiente múltiplo de tres horas UTC estrictamente posterior al comienzo de la consulta. El objetivo es `[B, B+3 h)`. En el modelo de clase, las tres entradas son los Kp de los bloques que empiezan a **B−6 h, B−9 h y B−12 h**, en ese orden. La ventana agregada de entrada es `[B−12 h, B−3 h)`. El bloque `[B−3 h, B)` sigue abierto durante la consulta y queda excluido. Por ejemplo, para el objetivo 21:00–00:00 UTC, se usan los bloques 15:00–18:00, 12:00–15:00 y 09:00–12:00 UTC. El modelo mixto que sirve la web usa nueve retardos de Kp (6, 9, 12, 15, 18, 21, 24, 36 y 168 h antes de B) y viento solar NOAA de las seis horas previas; el respaldo sin viento usa solo Kp pasado.
 
 - **Medición y recepción.** La marca de GFZ indica el inicio de cada bloque de mediciones de observatorios terrestres. La aplicación registra su propia recepción del JSON, comprueba el cierre previo a esa recepción y conserva la calidad `pre` o `def`. Exige marcas UTC de tres horas, valores finitos entre 0 y 9 y una fila única por bloque. La edad se mide desde el cierre del último bloque válido recibido, con un máximo de tres horas para el diagnóstico de caducidad.
 - **Emisión y anticipación.** La emisión se registra tras la inferencia y la anticipación es `B − emisión`. Si la consulta o el cálculo cruza el inicio, la respuesta pide actualizar para el siguiente bloque. Ante fuente inaccesible, datos incompatibles o caducados, huecos o artefacto ausente, la API devuelve un motivo y deja el Kp vacío.
@@ -222,11 +239,26 @@ Tormenta observada y detectada equivalen a Kp ≥ 5 en sus respectivas series. V
 | --- | --- |
 | `POST /api/pronostico` | Solicita, calcula y registra una emisión si las entradas son válidas. |
 | `GET /api/seguimiento?dias=7` | Serie y métricas operativas según el registro local. |
+| `GET /api/pronosticos/{id}/resumen` | Resumen en lenguaje natural (Groq con plantilla local de respaldo, con etiqueta de origen). |
 | `POST /api/pronosticos/{id}/observacion` | Incorpora o revisa el Kp GFZ del bloque cerrado. |
 | `GET /api/observacion` | Consulta el último bloque cerrado, o uno concreto con `?bloque=…`. |
 | `GET /api/evaluacion` y `GET /api/evaluacion/{periodo}?inicio=…&dias=7` | Métricas y serie retrospectiva. |
 | `POST /api/historico?dia=2025-01-02` | Reproduce el modelo del Proyecto II (solo API, sin pantalla en la web). |
 | `GET /api/viento` y `GET /health` | Diagnóstico NOAA y estado de los dos modelos. |
+
+### Tests y CI
+
+```bash
+node tests/js/auto_actualizacion.test.js
+python -m pytest tests -m "not datasets and not groq_real" --cov=src.ventas_app --cov=src.pronostico_geomagnetico --cov-report=term-missing --cov-fail-under=60
+```
+
+Las pruebas usan datos en memoria, archivos temporales y los datasets descargados. Los tests no usan red, salvo `groq_real` (excluido de la CI y saltado sin clave); la descarga inicial sí la necesita. La orden offline de CI pasa **150 pruebas de Python** en local con Python 3.12 y excluye las marcadas como `datasets` y `groq_real`. También pasa la prueba de JavaScript. Las dependencias del modelo están fijadas en `requirements.txt`; el entorno canónico completo está en `requirements-lock.txt`. La cobertura de la batería offline es del 78 %.
+
+El workflow `.github/workflows/ci.yml` comprueba ambas partes con Python 3.12 en pushes a `main` y pull requests, con cobertura mínima del 60 %.
+
+[Ver Actions](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions) ·
+![CI](https://github.com/AlvaroPRuiiz/pronostico-geomagnetico/actions/workflows/ci.yml/badge.svg)
 
 ### Guion de seis minutos
 
@@ -280,10 +312,30 @@ reinicios de Render ni garantiza disponibilidad si los monitores se retrasan o
 fallan. Un arranque en frío puede tardar cerca de un minuto, más que el timeout
 de cron-job.org. Este puede deshabilitar trabajos tras más de 25 fallos seguidos.
 
-`/health` informa de la carga de ambos modelos, pero no consulta GFZ ni demuestra
+`/health` informa de la carga del modelo histórico, del operativo de clase y del sistema mixto, pero no consulta GFZ ni demuestra
 que se haya emitido un pronóstico nuevo. Para comprobar el ciclo automático hay
 que consultar `GET /api/seguimiento?dias=1` después del cierre y revisar la hora
 de emisión, sin abrir la página ni llamar a `POST /api/pronostico` durante la prueba.
+
+#### Prueba de humo, logs y reversión
+
+Tras cada despliegue, la prueba de humo comprueba, solo con lecturas, que `/health` está en `ok`, que `/api/seguimiento` responde y que la página carga. No emite pronósticos. Termina con `OK` (código 0) o con un mensaje y código distinto de 0:
+
+```bash
+bash scripts/smoke_test.sh https://pronostico-geomagnetico.onrender.com
+```
+
+Cada petición deja una línea de log con `request_id`, método, ruta, código y milisegundos, sin cuerpo ni parámetros, y la respuesta lleva la cabecera `X-Request-ID`. Un fallo no previsto devuelve `500` con un mensaje genérico y ese `request_id`; la traza queda solo en el log. En Render los logs salen por la salida estándar y se buscan por `request_id`.
+
+`/health` devuelve `estado` (`ok` o `degradado`) y `checks` con el estado de cada modelo. Responde siempre `200`, también cuando está degradado, para que el ping no cuente un modelo ausente como caída del proceso.
+
+Si la prueba falla después de un despliegue:
+
+1. En Render, abrir **Events**, elegir el despliegue anterior que funcionaba y pulsar **Rollback**.
+2. Después, `git revert <commit>` y push, para que la rama desplegada vuelva a estar sana.
+3. Repetir la prueba de humo y anotar aquí la versión activa.
+
+Demo lista en tres comandos, con los datos ya descargados y los modelos entrenados (ver [Arranque local](#arranque-local)): `uvicorn src.pronostico_geomagnetico.web:crear_app --factory --port 8013`, luego `bash scripts/smoke_test.sh` y abrir `http://127.0.0.1:8013`.
 
 #### Límites y mantenimiento
 
@@ -293,7 +345,7 @@ de emisión, sin abrir la página ni llamar a `POST /api/pronostico` durante la 
 | Sin tarjeta | No se añade método de pago ni se contratan planes o extras. Al agotar el ancho de banda incluido, Render suspende los servicios gratuitos; al agotar minutos de compilación, bloquea nuevos builds y conserva la versión activa. Las condiciones y cuotas deben revisarse si cambia la configuración. |
 | Disco efímero | El registro de emisiones y observaciones en `data/processed/predicciones` se pierde en cada reinicio, despliegue o apagado. Los pings no lo hacen persistente. No se ha añadido una base de datos externa ni un disco de pago. |
 | Endpoints sin autenticación | Cualquiera con la URL puede solicitar inferencia y registrar una emisión mediante `POST /api/pronostico`, o incorporar una observación mediante `POST /api/pronosticos/{id}/observacion`. No hay control de acceso ni garantía frente a abuso; es una limitación aceptada para esta demo, no un diseño para producción. |
-| Despliegue manual | La instancia actual usa la rama `feature/proyecto-iii-forecast`. Si un push no inicia un despliegue, usar **Manual Deploy > Deploy latest commit** y comprobar el commit que queda activo. No se debe suponer que un push actualiza la web sin verificarlo en Render. |
+| Despliegue manual | La instancia actual usa la rama `main`. Si un push no inicia un despliegue, usar **Manual Deploy > Deploy latest commit** y comprobar el commit que queda activo. No se debe suponer que un push actualiza la web sin verificarlo en Render. |
 
 El comando de arranque de Render es:
 

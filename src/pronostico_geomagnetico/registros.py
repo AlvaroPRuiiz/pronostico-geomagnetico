@@ -58,7 +58,14 @@ def carpeta_bloque(carpeta: Path, bloque: pd.Timestamp) -> Path:
 
 
 def mejor_observacion(carpeta: Path, bloque: pd.Timestamp) -> dict | None:
-    registros = (leer_auditoria(ruta) for ruta in carpeta_bloque(carpeta, bloque).glob("*.json"))
+    registros = []
+    for ruta in carpeta_bloque(carpeta, bloque).glob("*.json"):
+        try:
+            r = leer_auditoria(ruta)
+            r["calidad"], r["recepcion"], r["kp_observado"]
+        except (ValueError, KeyError, TypeError, OSError):
+            continue  # una observación ilegible no tumba el seguimiento
+        registros.append(r)
     return max(registros, key=lambda r: (r["calidad"] == "def", r["recepcion"]), default=None)
 
 
@@ -75,9 +82,12 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
     modos = {}
     vigente = None
     for ruta in (carpeta / "directo").glob("*.json"):
-        r = leer_auditoria(ruta)
-        if r["modelo"]["version"] != version or pd.Timestamp(r["objetivo_inicio"]) < desde:
-            continue
+        try:
+            r = leer_auditoria(ruta)
+            if r["modelo"]["version"] != version or pd.Timestamp(r["objetivo_inicio"]) < desde:
+                continue
+        except (ValueError, KeyError, TypeError, OSError):
+            continue  # un registro ilegible no tumba el seguimiento
         emisiones += 1
         if r.get("modo_modelo"):
             modos[r["modo_modelo"]] = modos.get(r["modo_modelo"], 0) + 1
@@ -97,13 +107,23 @@ def seguimiento(carpeta: Path, version: str | None, desde: pd.Timestamp, ahora: 
             "cerrado": pd.Timestamp(pronostico["objetivo_fin"]) <= ahora,
         })
 
-    comparacion = (resumen_comparacion(pd.DataFrame(serie), len(serie))
-                   if serie else {"bloques": 0, "esperados": 0, "cobertura": None})
     cerrados = sum(fila["cerrado"] for fila in serie)
+    # Cobertura de observación: solo bloques ya cerrados, que son los que pueden tener observación.
+    de_cerrados = [fila for fila in serie if fila["cerrado"]]
+    comparacion = (resumen_comparacion(pd.DataFrame(de_cerrados), len(de_cerrados))
+                   if de_cerrados else {"bloques": 0, "esperados": 0, "cobertura": None})
+    # Cobertura de emisión: bloques cerrados del periodo con al menos una emisión frente a
+    # los que el servicio debía cubrir. Es distinta de la cobertura de observación
+    # (pares pronóstico-observación sobre bloques emitidos), que está en "comparacion".
+    primero = desde.ceil("3h")
+    programados = len(pd.date_range(primero, ahora.floor("3h"), freq="3h", inclusive="left")) if ahora.floor("3h") > primero else 0
+    emitidos = sum(1 for b in primeras if pd.Timestamp(b) >= primero and pd.Timestamp(b) + pd.Timedelta(hours=3) <= ahora)
+    cobertura_emision = {"programados": programados, "emitidos": emitidos,
+                         "cobertura": emitidos / programados if programados else None}
     definitivos = sum((fila["observacion"] or {}).get("calidad") == "def" for fila in serie)
     return {
         "serie": serie, "emisiones": emisiones, "cerrados": cerrados, "definitivos": definitivos,
-        "modos": modos,
+        "modos": modos, "cobertura_emision": cobertura_emision,
         "vigente": vigente,
         "desde": desde.isoformat(), "comparacion": comparacion,
         "estado": "evaluacion_pendiente" if comparacion["bloques"] < 30 else "muestra_operativa",

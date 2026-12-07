@@ -1,1 +1,1 @@
-"""Pipeline de calidad de datos horarios NASA OMNI."""
+"""Monitor Kp: datos, modelos de pronóstico geomagnético y API."""

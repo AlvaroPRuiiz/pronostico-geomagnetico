@@ -75,7 +75,9 @@ def test_web_historico_modelo_real_y_auditoria(historico):
         assert 'id="historico' not in pagina and "Reproducción del Proyecto II" not in pagina
         assert "/api/historico" not in cliente.get("/assets/monitor.js").text
         salud = cliente.get("/health").json()
-        assert salud["estado"] == "ok"
+        assert salud["estado"] == "degradado"
+        assert salud["checks"]["modelo_historico"] == "ok"
+        assert salud["checks"]["modelo_mixto"] == "no_disponible"
         respuesta = cliente.post(f"/api/historico?dia={DIA}")
         assert respuesta.status_code == 200
 
@@ -194,3 +196,99 @@ def test_seguimiento_cuenta_solo_la_primera_emision_de_cada_bloque(tmp_path):
     r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
     assert r["emisiones"] == 2 and len(r["serie"]) == 1
     assert r["serie"][0]["kp_previsto"] == 3.0
+
+
+def test_peticion_deja_request_id_en_cabecera_y_log(tmp_path, caplog):
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe")
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        with TestClient(app) as cliente:
+            respuesta = cliente.get("/health?clave=dato-secreto")
+    identificador = respuesta.headers["X-Request-ID"]
+    lineas = [r.getMessage() for r in caplog.records if "peticion request_id=" in r.getMessage()]
+    assert any(identificador in linea and "ruta=/health" in linea and "estado=200" in linea
+               for linea in lineas)
+    assert "dato-secreto" not in caplog.text
+
+
+def test_error_inesperado_devuelve_500_limpio_con_request_id(tmp_path, caplog):
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe")
+
+    @app.get("/fallo-de-prueba")
+    def fallo():
+        raise RuntimeError("detalle-interno")
+
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        with TestClient(app, raise_server_exceptions=False) as cliente:
+            respuesta = cliente.get("/fallo-de-prueba")
+    cuerpo = respuesta.json()["error"]
+    assert respuesta.status_code == 500
+    assert cuerpo["code"] == "internal_error" and cuerpo["request_id"] == respuesta.headers["X-Request-ID"]
+    assert "detalle-interno" not in respuesta.text and "Traceback" not in respuesta.text
+    assert cuerpo["request_id"] in caplog.text and "detalle-interno" in caplog.text
+
+
+def test_salud_incluye_checks_por_modelo(tmp_path):
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe")
+    with TestClient(app) as cliente:
+        salud = cliente.get("/health").json()
+    assert salud["estado"] == "degradado"
+    assert salud["checks"] == {"modelo_historico": "no disponible", "modelo_operativo": "no disponible",
+                               "modelo_mixto": "no_disponible"}
+
+
+def test_seguimiento_cobertura_solo_con_bloques_cerrados_y_tolera_json_corrupto(tmp_path):
+    from src.pronostico_geomagnetico.registros import seguimiento
+    (tmp_path / "directo").mkdir()
+    (tmp_path / "directo" / "roto.json").write_text("{no es json", encoding="utf-8")
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T14:10Z"))
+    assert r["emisiones"] == 0 and r["comparacion"]["esperados"] == 0
+
+
+def test_seguimiento_ignora_observacion_corrupta_y_cuenta_solo_bloques_cerrados(tmp_path):
+    import json
+
+    from src.pronostico_geomagnetico.registros import guardar_auditoria, seguimiento
+
+    def emision(inicio, fin, kp):
+        return {"modelo": {"version": "v"}, "objetivo_inicio": f"2026-11-30T{inicio}:00+00:00",
+                "objetivo_fin": f"2026-11-30T{fin}:00+00:00", "emision": f"2026-11-30T{inicio}:00+00:00",
+                "kp_previsto": kp, "kp_persistencia": 2.0, "estado": "emitido"}
+
+    guardar_auditoria(tmp_path / "directo", emision("06:00", "09:00", 3.0))   # cerrado
+    guardar_auditoria(tmp_path / "directo", emision("12:00", "15:00", 3.0))   # abierto
+    carpeta = tmp_path / "observaciones" / "2026113006"
+    carpeta.mkdir(parents=True)
+    (carpeta / "roto.json").write_text("{no es json", encoding="utf-8")
+    (carpeta / "bueno.json").write_text(json.dumps(
+        {"calidad": "def", "recepcion": "2026-11-30T09:30:00+00:00", "kp_observado": 2.0}), encoding="utf-8")
+    r = seguimiento(tmp_path, "v", pd.Timestamp("2026-11-30T00:00Z"), pd.Timestamp("2026-11-30T13:00Z"))
+    assert r["cerrados"] == 1 and r["comparacion"]["esperados"] == 1 and r["comparacion"]["bloques"] == 1
+    assert r["comparacion"]["cobertura"] == 1.0
+
+
+def test_resumen_y_observacion_toleran_auditoria_corrupta(tmp_path):
+    directo = tmp_path / "directo"
+    directo.mkdir()
+    identificador = "0" * 32
+    (directo / f"{identificador}.json").write_text("{no es json", encoding="utf-8")
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path)
+    with TestClient(app) as cliente:
+        assert cliente.get(f"/api/pronosticos/{identificador}/resumen").status_code == 404
+        assert cliente.post(f"/api/pronosticos/{identificador}/observacion").status_code == 404
+
+
+def test_limite_post_usa_x_forwarded_for(tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_LIMITE_POST", "2")
+    monkeypatch.setenv("KP_VENTANA_POST_S", "600")
+    from src.pronostico_geomagnetico import web as web_mod
+    web_mod._peticiones_post.clear()
+    app = crear_app(ruta_modelo=tmp_path / "no-existe", ruta_operativo=tmp_path / "no-existe",
+                    carpeta_auditoria=tmp_path)
+    cabecera = {"x-forwarded-for": "203.0.113.7, 10.0.0.1"}
+    with TestClient(app) as cliente:
+        for _ in range(2):
+            cliente.post("/api/pronostico", headers=cabecera)
+        assert cliente.post("/api/pronostico", headers=cabecera).status_code == 429
+        # Una IP distinta (la del proxy interno, sin cabecera) no comparte el cubo.
+        assert cliente.post("/api/pronostico").status_code != 429
