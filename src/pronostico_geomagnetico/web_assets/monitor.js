@@ -38,13 +38,25 @@ const motivos = {
   ventanas_omni_incompletas: "El archivo falta o no tiene ventanas completas para ese día."
 };
 
+const PLAZO_LECTURA_MS = 30000, PLAZO_EMISION_MS = 90000;  // 90 s cubre el arranque en frío de Render
+
 async function api(url, method = "GET") {
-  const respuesta = await fetch(url, { method });
-  if (!respuesta.ok) {
-    const datos = await respuesta.json().catch(() => ({}));
-    throw new Error(typeof datos.detail === "string" ? datos.detail : "Error HTTP " + respuesta.status + ".");
+  // Sin plazo, una petición colgada dejaría el botón deshabilitado y el refresco automático parado.
+  const control = new AbortController();
+  const plazo = setTimeout(() => control.abort(), method === "GET" ? PLAZO_LECTURA_MS : PLAZO_EMISION_MS);
+  try {
+    const respuesta = await fetch(url, { method, signal: control.signal });
+    if (!respuesta.ok) {
+      const datos = await respuesta.json().catch(() => ({}));
+      throw new Error(typeof datos.detail === "string" ? datos.detail : "Error HTTP " + respuesta.status + ".");
+    }
+    return await respuesta.json();
+  } catch (error) {
+    if (error && error.name === "AbortError") throw new Error("El servidor tardó demasiado en responder. Inténtalo de nuevo.");
+    throw error;
+  } finally {
+    clearTimeout(plazo);
   }
-  return respuesta.json();
 }
 
 async function accion(boton, estado, ejecutar, inicio = "Consultando…") {
